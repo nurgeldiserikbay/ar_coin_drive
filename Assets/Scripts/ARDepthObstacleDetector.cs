@@ -28,16 +28,16 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
 
     private const float SampleInterval = 0.12f;
     private const int PixelStep = 2;
-    private const float MaximumDepth = 3.6f;
-    private const float ObstacleMinHeight = 0.035f;
+    private const float MaximumDepth = 2.6f;  // depth gets noisy further away
+    private const float ObstacleMinHeight = 0.06f;
     private const float ObstacleMaxHeight = 0.35f;
     // Feature points are noisier than depth: a textured rug must not turn into obstacles.
-    private const float PointMinHeight = 0.05f;
-    private const float FloorBand = 0.015f;
-    private const float CliffDepth = -0.08f;
-    private const float SolidThreshold = 2f;
+    private const float PointMinHeight = 0.08f;
+    private const float FloorBand = 0.025f;
+    private const float CliffDepth = -0.18f;
+    private const float SolidThreshold = 3f;
     private const float MaxEvidence = 6f;
-    private const byte MinimumConfidence = 90;
+    private const byte MinimumConfidence = 170;
 
     private AROcclusionManager _occlusionManager;
     private ARPointCloudManager _pointClouds;
@@ -51,6 +51,12 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
     private readonly ushort[] _frameFloor = new ushort[Cells * Cells];
     private readonly List<int> _touched = new List<int>(4096);
     private int _solidCount;
+    // The real floor relative to the play area (metres). The placed plane can sit a few cm off the
+    // real floor; measured from depth so the floor itself never reads as an obstacle.
+    private float _floorOffset;
+    private float _offsetAtClear;
+    private readonly int[] _floorHistogram = new int[FloorBins];
+    private const int FloorBins = 30;            // 1 cm bins from -15 to +15 cm
 
     private bool _showOverlay = true;
     private GameObject _overlayObject;
@@ -68,6 +74,9 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
     /// <summary>Some source is mapping obstacles: depth or feature points.</summary>
     public bool Mapping => DepthSupported || HasPointFrame;
     public int SolidCellCount => _solidCount;
+
+    /// <summary>Races and battles run on a virtual track: real obstacles are not mapped or shown.</summary>
+    public bool Paused { get; set; }
 
     public bool ShowOverlay
     {
@@ -87,10 +96,20 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
         _camera = GetComponent<Camera>();
     }
 
+    /// <summary>Forgets every mapped obstacle (scan switched back on).</summary>
+    public void ClearMap()
+    {
+        Array.Clear(_evidence, 0, _evidence.Length);
+        _solidCount = 0;
+        _overlayDirty = true;
+    }
+
     public void SetArena(Transform arena)
     {
         _arena = arena;
         Array.Clear(_evidence, 0, _evidence.Length);
+        _floorOffset = 0f;
+        _offsetAtClear = 0f;
         _solidCount = 0;
         HasDepthFrame = false;
         if (_overlayObject != null) Destroy(_overlayObject);
@@ -101,13 +120,16 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
     private void Update()
     {
         RefreshDepthSupport();
-        if (_arena == null) return;
+        if (_overlayObject != null) _overlayObject.SetActive(_showOverlay && !Paused);
+        if (_arena == null || Paused || !_showOverlay) return;
 
         if (Time.unscaledTime >= _nextSampleTime)
         {
             _nextSampleTime = Time.unscaledTime + SampleInterval;
             if (DepthSupported) SampleEnvironmentDepth();
-            SamplePointClouds();
+            // Feature points are much noisier than depth: only a fallback for phones without it.
+            if (!HasDepthFrame) SamplePointClouds();
+            else HasPointFrame = false;
         }
 
         if (_overlayDirty && _showOverlay) RebuildOverlay();
@@ -262,6 +284,7 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
         var cameraToArena = _arena.worldToLocalMatrix * _camera.transform.localToWorldMatrix;
         var orientation = Screen.orientation;
         _touched.Clear();
+        System.Array.Clear(_floorHistogram, 0, FloorBins);
 
         for (var y = PixelStep / 2; y < image.height; y += PixelStep)
         {
@@ -282,7 +305,10 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
                 var index = CellIndex(point.x, point.z);
                 if (index < 0) continue;
 
-                var height = point.y;
+                var raw = point.y;
+                var bin = Mathf.FloorToInt(raw * 100f) + FloorBins / 2;
+                if (bin >= 0 && bin < FloorBins) _floorHistogram[bin]++;
+                var height = raw - _floorOffset;
                 if (height >= ObstacleMinHeight && height <= ObstacleMaxHeight)
                     Vote(_frameHits, index);
                 else if (height < CliffDepth && height > -1.5f)
@@ -292,8 +318,35 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
             }
         }
 
-        Commit(2, 3, 1.5f);
+        UpdateFloorOffset(200);
+        Commit(4, 3, 1.5f);
         HasDepthFrame = true;
+    }
+
+    /// <summary>
+    /// The most common height near the placed floor is the real floor: follow it slowly.
+    /// If it moved, earlier evidence was measured against the wrong floor, so start over.
+    /// </summary>
+    private void UpdateFloorOffset(int minSamples)
+    {
+        var best = -1;
+        var total = 0;
+        for (var i = 0; i < FloorBins; i++)
+        {
+            total += _floorHistogram[i];
+            if (best < 0 || _floorHistogram[i] > _floorHistogram[best]) best = i;
+        }
+
+        if (best < 0 || total < minSamples || _floorHistogram[best] < total * 0.15f) return;
+        var measured = (best - FloorBins / 2 + 0.5f) * 0.01f;
+        _floorOffset = Mathf.Lerp(_floorOffset, measured, 0.3f);
+        if (Mathf.Abs(_floorOffset - _offsetAtClear) > 0.015f)
+        {
+            _offsetAtClear = _floorOffset;
+            Array.Clear(_evidence, 0, _evidence.Length);
+            _solidCount = 0;
+            _overlayDirty = true;
+        }
     }
 
     /// <summary>
@@ -346,6 +399,7 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
 
         var arenaFromWorld = _arena.worldToLocalMatrix;
         _touched.Clear();
+        Array.Clear(_floorHistogram, 0, FloorBins);
         var any = false;
         foreach (var cloud in _pointClouds.trackables)
         {
@@ -357,7 +411,9 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
             for (var i = 0; i < positions.Length; i++)
             {
                 var point = toArena.MultiplyPoint3x4(positions[i]);
-                var height = point.y;
+                var bin = Mathf.FloorToInt(point.y * 100f) + FloorBins / 2;
+                if (bin >= 0 && bin < FloorBins) _floorHistogram[bin]++;
+                var height = point.y - _floorOffset;
                 if (height >= PointMinHeight && height <= ObstacleMaxHeight)
                 {
                     var cx = Mathf.FloorToInt((point.x + HalfExtent) / CellSize);
@@ -378,7 +434,8 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
             }
         }
 
-        Commit(1, 2, 0.75f);
+        UpdateFloorOffset(40);
+        Commit(2, 2, 1f);
         if (any) HasPointFrame = true;
     }
 

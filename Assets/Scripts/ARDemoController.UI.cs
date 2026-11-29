@@ -1592,10 +1592,16 @@ public sealed partial class ARDemoController
             }
         }
 
-        if (!_virtualMode && _depthDetector != null && _depthDetector.Mapping && !_buildMode)
+        if (!_virtualMode && _mode == GameMode.Free && _depthDetector != null && _depthDetector.Mapping && !_buildMode)
         {
             if (_ui.Button(new Rect(x, y, width, height), _depthDetector.ShowOverlay ? "SCAN ON" : "SCAN OFF", UiKit.Look.Normal, _depthDetector.ShowOverlay, 12, UiIcon.Radar))
+            {
                 _depthDetector.ShowOverlay = !_depthDetector.ShowOverlay;
+                if (_depthDetector.ShowOverlay) _depthDetector.ClearMap();
+                ShowToast(_depthDetector.ShowOverlay
+                    ? "Scanning real obstacles again. Orange squares are where the car will bump."
+                    : "Real obstacles off: the car drives through everything.");
+            }
             y += height + U(6f);
         }
 

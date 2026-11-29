@@ -225,6 +225,7 @@ public sealed partial class ARDemoController : MonoBehaviour
         HandleFreeTouches();
         ReadDriveInput();
         UpdateReticle();
+        if (_depthDetector != null) _depthDetector.Paused = _mode != GameMode.Free;
         if (_arena != null && !_virtualMode && _screen == UiScreen.Game && ARSession.state == ARSessionState.SessionInitializing)
             ShowHint("AR lost track. Point the phone at the play area.");
 
@@ -811,7 +812,7 @@ public sealed partial class ARDemoController : MonoBehaviour
 
     private string FreeDriveMessage() => _virtualMode
         ? "Free drive. Turn your phone to follow the car. Collect the coins!"
-        : "Free drive. Real objects stop the car. BUILD adds cones, tyres and walls.";
+        : "Free drive. Real objects (orange squares) stop the car; SCAN OFF turns that off. BUILD adds cones, tyres and walls.";
 
     /// <summary>Screen tap in build mode: remove the obstacle under the finger or place a new one.</summary>
     private void HandleBuildTap(Vector2 screenPosition)
@@ -903,12 +904,13 @@ public sealed partial class ARDemoController : MonoBehaviour
                 Accumulate(CarCollision.Overlap(position, heading, halfWidth, halfLength, _room.Obstacles[i], out var n, out var d), n, d);
         }
 
-        if (!_virtualMode)
+        // Real things only matter in free drive: races and battles have their own track or ring.
+        if (!_virtualMode && _mode == GameMode.Free)
         {
-            if (_depthDetector != null)
+            if (_depthDetector != null && _depthDetector.ShowOverlay)
                 Accumulate(_depthDetector.Overlap(position, heading, halfWidth, halfLength, out var n, out var d), n, d);
 
-            if (travel.sqrMagnitude > 0.0000001f
+            if (_depthDetector != null && _depthDetector.ShowOverlay && travel.sqrMagnitude > 0.0000001f
                 && IsBlockedByDetectedVerticalSurface(new Vector3(position.x, 0f, position.y), new Vector3(travel.x, 0f, travel.y).normalized, halfLength))
                 Accumulate(true, -travel.normalized, 0.01f);
         }
