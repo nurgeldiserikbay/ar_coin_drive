@@ -124,7 +124,7 @@ public sealed partial class RaceTrack
         Layout = layout;
         Size = size;
         // Smooth closed curve through the layout's control points, normalised to the size.
-        var raw = Smooth(DenseCurve(ControlPoints(layout), 2000), SmoothRadiusFor(layout), SmoothPasses);
+        var raw = Smooth(Fillet(Corners(layout)), SmoothRadius, SmoothPasses);
         var max = 0f;
         foreach (var p in raw) max = Mathf.Max(max, Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)));
 
@@ -197,95 +197,89 @@ public sealed partial class RaceTrack
         }
     }
 
-    private static Vector2[] ControlPoints(TrackLayout layout)
+    /// <summary>
+    /// Each layout is a polygon of corners in a -1..1 square; z is the corner's radius. Edges stay
+    /// dead straight and every corner is a true circular arc, like a real circuit: no wobbles, and
+    /// corner speeds a driver can learn. The polygon is scaled to the size afterwards.
+    /// </summary>
+    private static Vector3[] Corners(TrackLayout layout)
     {
         switch (layout)
         {
             case TrackLayout.Kidney:
-                return new[]
-                {
-                    new Vector2(-0.85f, -0.2f), new Vector2(-0.65f, -0.8f), new Vector2(0.1f, -0.92f), new Vector2(0.8f, -0.62f),
-                    new Vector2(0.93f, 0.12f), new Vector2(0.62f, 0.8f), new Vector2(0.15f, 0.48f), new Vector2(-0.32f, 0.85f),
-                    new Vector2(-0.82f, 0.55f)
-                };
+                // Wide U with a V-shaped bite out of the top.
+                return new[] { C(-1, -0.75f, .5f), C(1, -0.75f, .5f), C(1, 0.85f, .42f), C(0.45f, 0.85f, .28f), C(0, 0.3f, .32f), C(-0.45f, 0.85f, .28f), C(-1, 0.85f, .42f) };
             case TrackLayout.Hairpin:
-                return new[]
-                {
-                    new Vector2(-0.88f, -0.88f), new Vector2(0.80f, -0.88f), new Vector2(0.97f, -0.62f), new Vector2(0.80f, -0.34f),
-                    new Vector2(-0.30f, -0.26f), new Vector2(-0.50f, 0.0f), new Vector2(-0.30f, 0.26f), new Vector2(0.80f, 0.34f),
-                    new Vector2(0.97f, 0.62f), new Vector2(0.80f, 0.88f), new Vector2(-0.88f, 0.88f), new Vector2(-0.98f, 0.0f)
-                };
+                // Outer loop with a tongue from the right: two long straights joined by a hairpin.
+                return new[] { C(-1, -0.88f, .4f), C(1, -0.88f, .28f), C(1, -0.3f, .25f), C(-0.45f, -0.3f, .29f), C(-0.45f, 0.3f, .29f), C(1, 0.3f, .25f), C(1, 0.88f, .28f), C(-1, 0.88f, .4f) };
             case TrackLayout.Stadium:
-                return new[]
-                {
-                    new Vector2(-0.85f, -0.58f), new Vector2(0f, -0.62f), new Vector2(0.85f, -0.58f), new Vector2(1.0f, 0f),
-                    new Vector2(0.85f, 0.58f), new Vector2(0f, 0.62f), new Vector2(-0.85f, 0.58f), new Vector2(-1.0f, 0f)
-                };
+                return new[] { C(-1, -0.62f, .58f), C(1, -0.62f, .58f), C(1, 0.62f, .58f), C(-1, 0.62f, .58f) };
             case TrackLayout.Twister:
-                return new[]
-                {
-                    new Vector2(-0.88f, -0.88f), new Vector2(-0.2f, -0.72f), new Vector2(0.2f, -0.95f), new Vector2(0.86f, -0.78f),
-                    new Vector2(0.58f, -0.28f), new Vector2(0.95f, 0.22f), new Vector2(0.72f, 0.86f), new Vector2(0.12f, 0.58f),
-                    new Vector2(-0.32f, 0.92f), new Vector2(-0.86f, 0.70f), new Vector2(-0.52f, 0.12f), new Vector2(-0.95f, -0.32f)
-                };
+                return new[] { C(-1, -0.9f, .4f), C(0.3f, -0.9f, .3f), C(1, -0.4f, .3f), C(1, 0.9f, .35f), C(0.2f, 0.9f, .3f), C(-0.2f, 0.2f, .3f), C(-1, 0.2f, .35f) };
             case TrackLayout.Serpent:
-                // A big loop with an S-bend notch cut into each side.
-                return new[]
-                {
-                    new Vector2(-0.90f, -0.88f), new Vector2(0.90f, -0.88f), new Vector2(0.96f, -0.40f), new Vector2(0.50f, 0.0f),
-                    new Vector2(0.96f, 0.40f), new Vector2(0.90f, 0.88f), new Vector2(-0.90f, 0.88f), new Vector2(-0.96f, 0.40f),
-                    new Vector2(-0.50f, 0.0f), new Vector2(-0.96f, -0.40f)
-                };
+                // A big loop with an S-bend bite out of each side.
+                return new[] { C(-1, -0.9f, .36f), C(1, -0.9f, .36f), C(1, -0.36f, .3f), C(0.6f, 0, .36f), C(1, 0.36f, .3f), C(1, 0.9f, .36f), C(-1, 0.9f, .36f), C(-1, 0.36f, .3f), C(-0.6f, 0, .36f), C(-1, -0.36f, .3f) };
             case TrackLayout.Delta:
-                // Rounded triangle: three long straights and three tight corners.
-                return new[]
-                {
-                    // Each corner is two points cut back along its edges, so it rounds into an arc.
-                    new Vector2(-0.818f, -0.665f), new Vector2(-0.70f, -0.86f), new Vector2(0f, -0.90f), new Vector2(0.70f, -0.86f),
-                    new Vector2(0.822f, -0.663f), new Vector2(0.48f, 0.06f), new Vector2(0.118f, 0.743f), new Vector2(-0.082f, 0.745f),
-                    new Vector2(-0.46f, 0.06f)
-                };
+                // Rounded triangle: three long straights and three corners.
+                return new[] { C(-1, -0.85f, .42f), C(1, -0.85f, .42f), C(0, 0.95f, .36f) };
             case TrackLayout.Chicane:
                 // Oval with a chicane in the middle of both straights.
-                return new[]
-                {
-                    new Vector2(-0.90f, -0.66f), new Vector2(-0.28f, -0.66f), new Vector2(0f, -0.36f), new Vector2(0.28f, -0.66f),
-                    new Vector2(0.90f, -0.66f), new Vector2(1.0f, 0f), new Vector2(0.90f, 0.66f), new Vector2(0.28f, 0.66f),
-                    new Vector2(0f, 0.36f), new Vector2(-0.28f, 0.66f), new Vector2(-0.90f, 0.66f), new Vector2(-1.0f, 0f)
-                };
+                return new[] { C(-1, -0.7f, .5f), C(-0.5f, -0.7f, .26f), C(0, -0.42f, .3f), C(0.5f, -0.7f, .26f), C(1, -0.7f, .5f), C(1, 0.7f, .5f), C(0.5f, 0.7f, .26f), C(0, 0.42f, .3f), C(-0.5f, 0.7f, .26f), C(-1, 0.7f, .5f) };
             default:
-            {
-                var points = new Vector2[16];
-                for (var i = 0; i < points.Length; i++)
-                {
-                    var angle = i / (float)points.Length * Mathf.PI * 2f;
-                    var radius = 0.43f + 0.085f * Mathf.Cos(2f * angle + 0.6f) + 0.045f * Mathf.Sin(3f * angle);
-                    points[i] = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
-                }
+                // Classic: long start straight, two fast corners, a diagonal and a sweeping return.
+                return new[] { C(-1, -0.75f, .55f), C(1, -0.75f, .55f), C(1, 0.25f, .4f), C(0.35f, 0.85f, .35f), C(-1, 0.85f, .55f) };
+        }
+    }
 
-                return points;
+    private static Vector3 C(float x, float y, float radius) => new Vector3(x, y, radius);
+
+    /// <summary>Corner polygon to a closed polyline: straight edges joined by circular arcs.</summary>
+    private static List<Vector2> Fillet(Vector3[] corners)
+    {
+        var n = corners.Length;
+        var points = new List<Vector2>();
+        for (var i = 0; i < n; i++)
+        {
+            var p = (Vector2)corners[i];
+            var a = (Vector2)corners[(i + n - 1) % n];
+            var b = (Vector2)corners[(i + 1) % n];
+            var u = (a - p).normalized;
+            var v = (b - p).normalized;
+            var phi = Mathf.Acos(Mathf.Clamp(Vector2.Dot(u, v), -1f, 1f));
+            var radius = corners[i].z;
+            var tangent = radius / Mathf.Tan(phi * 0.5f);
+            // Two corners never eat more than half of the edge between them.
+            var limit = 0.5f * Mathf.Min((a - p).magnitude, (b - p).magnitude);
+            if (tangent > limit)
+            {
+                tangent = limit;
+                radius = tangent * Mathf.Tan(phi * 0.5f);
+            }
+
+            var t1 = p + u * tangent;
+            var t2 = p + v * tangent;
+            var centre = p + (u + v).normalized * (radius / Mathf.Sin(phi * 0.5f));
+            var start = Mathf.Atan2(t1.y - centre.y, t1.x - centre.x);
+            var sweep = Mathf.DeltaAngle(start * Mathf.Rad2Deg, Mathf.Atan2(t2.y - centre.y, t2.x - centre.x) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            var steps = Mathf.Max(4, (int)(Mathf.Abs(sweep) * radius * 400f));
+            for (var k = 0; k <= steps; k++)
+            {
+                var angle = start + sweep * k / steps;
+                points.Add(centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius);
             }
         }
+
+        return points;
     }
 
-    // Corner rounding of the dense curve: a box filter of +-radius samples (of 2000 per lap, evenly
-    // spaced), run SmoothPasses times (close to a Gaussian). It turns kinks between close control
-    // points into even arcs and leaves straights straight.
-    private static int SmoothRadiusFor(TrackLayout layout)
-    {
-        switch (layout)
-        {
-            case TrackLayout.Hairpin: return 30;  // more would pinch the hairpins themselves
-            case TrackLayout.Stadium: return 60;  // keeps straights long enough for the ramps
-            default: return 100;
-        }
-    }
-
-    private const int SmoothPasses = 3;
+    // A light box filter (+-12 of 2000 samples, twice) eases each straight into its arc, so the
+    // steering builds up instead of snapping on at the start of a corner.
+    private const int SmoothRadius = 12;
+    private const int SmoothPasses = 2;
 
     private static List<Vector2> Smooth(List<Vector2> curve, int radius, int passes)
     {
-        var n = curve.Count;
+        const int n = 2000;
         var current = EvenSpacing(curve, n);
         var next = new Vector2[n];
         var window = radius * 2 + 1;
@@ -334,27 +328,6 @@ public sealed partial class RaceTrack
         }
 
         for (; k < count; k++) result[k] = result[k - 1];
-        return result;
-    }
-
-    private static List<Vector2> DenseCurve(Vector2[] points, int samples)
-    {
-        var result = new List<Vector2>(samples);
-        var n = points.Length;
-        for (var s = 0; s < samples; s++)
-        {
-            var t = s / (float)samples * n;
-            var i = Mathf.FloorToInt(t);
-            var f = t - i;
-            var p0 = points[(i - 1 + n) % n];
-            var p1 = points[i % n];
-            var p2 = points[(i + 1) % n];
-            var p3 = points[(i + 2) % n];
-            var f2 = f * f;
-            var f3 = f2 * f;
-            result.Add(0.5f * (2f * p1 + (p2 - p0) * f + (2f * p0 - 5f * p1 + 4f * p2 - p3) * f2 + (3f * p1 - p0 - 3f * p2 + p3) * f3));
-        }
-
         return result;
     }
 

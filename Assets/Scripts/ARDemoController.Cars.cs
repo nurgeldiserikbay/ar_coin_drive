@@ -70,10 +70,10 @@ public sealed partial class ARDemoController
     private const float RaceFinishGrace = 15f;
 
     // Driving feel: the car accelerates, brakes and only turns while rolling, like an RC car.
-    private const float MaxSpeed = 0.78f;
+    private const float MaxSpeed = 1.0f;
     private const float ReverseInput = -0.65f;
     private const float Acceleration = 0.9f;
-    private const float Braking = 2.2f;
+    private const float Braking = 2.8f;
     private const float RollingFriction = 1.1f;
     private const float TurnSpeed = 140f;
     private const float FullSteerSpeed = 0.16f;
@@ -94,8 +94,8 @@ public sealed partial class ARDemoController
     private const int BattleWinsNeeded = 3;
     // Battle damage: HP lost per m/s of closing speed in a clean nose-into-side hit.
     private const float MaxHealth = 100f;
-    private const float DamagePerSpeed = 44f;
-    private const float MinImpactSpeed = 0.14f;
+    private const float DamagePerSpeed = 34f;
+    private const float MinImpactSpeed = 0.18f;
     private ArenaShape _arenaShape;
     private int _arenaSize = 1;
     private float BattleStartRadius => BattleArena.SizeRadius[_arenaSize];
