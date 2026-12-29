@@ -34,6 +34,8 @@ internal sealed class Part
     public byte[] Colors;
     public byte[] Surface;
 
+    public int DriverStart = -1, DriverEnd = -1; // the kart driver's vertices
+
     public bool IsWheel => Kind >= PartKind.WheelFL && Kind <= PartKind.WheelBR;
 }
 
@@ -69,6 +71,7 @@ internal static class Program
     private static readonly (int, int) GlassCell = (0, 3);
     private static readonly (int, int) HeadlampCell = (1, 3);
     private static readonly (int, int) TailLampCell = (2, 3);
+    private static readonly (int, int) HelmetCell = (6, 2);
 
     private static int Main(string[] args)
     {
@@ -147,6 +150,7 @@ internal static class Program
         var name = node.TryGetProperty("name", out var n) ? n.GetString() : "";
         var kind = Classify(name, inherited);
         var world = LocalMatrix(node) * parent;
+        var start = parts.TryGetValue(kind, out var existing) ? existing.P.Count : 0;
         if (node.TryGetProperty("mesh", out var meshIndex))
         {
             if (!parts.TryGetValue(kind, out var part)) parts[kind] = part = new Part { Kind = kind };
@@ -156,6 +160,21 @@ internal static class Program
         if (node.TryGetProperty("children", out var children))
             foreach (var child in children.EnumerateArray())
                 Visit(root, data, binOffset, child.GetInt32(), world, kind, parts);
+
+        if (name == "character" && parts.TryGetValue(kind, out var driver)) ShrinkDriver(driver, start, driver.P.Count);
+    }
+
+    // The kart's cartoon driver has a head as wide as the kart: shrink the figure about its seat.
+    private const float DriverScale = 0.6f;
+
+    private static void ShrinkDriver(Part part, int start, int end)
+    {
+        if (end <= start) return;
+        Bounds(part.P.Skip(start).Take(end - start), out var min, out var max);
+        var seat = new Vector3((min.X + max.X) * 0.5f, min.Y, (min.Z + max.Z) * 0.5f);
+        for (var i = start; i < end; i++) part.P[i] = seat + (part.P[i] - seat) * DriverScale;
+        part.DriverStart = start;
+        part.DriverEnd = end;
     }
 
     private static void AppendMesh(JsonElement root, byte[] data, int binOffset, JsonElement mesh, Matrix4x4 world, Part part)
@@ -305,7 +324,9 @@ internal static class Program
             {
                 var cell = Cell(part.UV[i]);
                 var color = Sample(atlas, part.UV[i]);
-                var paint = !part.IsWheel && part.Kind != PartKind.Single && cell == best;
+                // The kart driver's white helmet takes the paint too (a red kart, a red helmet).
+                var helmet = i >= part.DriverStart && i < part.DriverEnd && cell == HelmetCell;
+                var paint = !part.IsWheel && part.Kind != PartKind.Single && (cell == best || helmet);
                 Vector3 rgb;
                 float gloss, metal, glow = 0f;
                 if (paint)
