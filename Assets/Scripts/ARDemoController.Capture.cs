@@ -31,6 +31,17 @@ public sealed partial class ARDemoController
         // Keep running when the capture window loses focus: otherwise the game pauses itself
         // (OnApplicationPause opens the pause menu at time scale 0) and the races freeze.
         Application.runInBackground = true;
+        // "-car N": drive catalogue car N (e.g. a -laptest of one particular car).
+        var args = System.Environment.GetCommandLineArgs();
+        var carArg = System.Array.IndexOf(args, "-car");
+        if (carArg >= 0 && carArg + 1 < args.Length && int.TryParse(args[carArg + 1], out var carIndex))
+        {
+            PlayerProfile.Earn(50000);
+            PlayerProfile.GrantCar(carIndex);
+            PlayerProfile.TryRepair(carIndex);
+            GameSettings.CarType = carIndex;
+        }
+
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-layouts") >= 0)
         {
             yield return LayoutShots();
@@ -62,6 +73,13 @@ public sealed partial class ARDemoController
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cars") >= 0)
         {
             yield return CarSheet();
+            Application.Quit();
+            yield break;
+        }
+
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cockpits") >= 0)
+        {
+            yield return CockpitShots();
             Application.Quit();
             yield break;
         }
@@ -574,6 +592,45 @@ public sealed partial class ARDemoController
 
         preview.Release();
         Debug.Log("CARS_DONE " + folder);
+    }
+
+    /// <summary>
+    /// Every car in a race at Pine Valley (-cockpits): a few seconds behind the car, then the
+    /// driver view, to check how each model reads on the circuit and where its eye point sits.
+    /// </summary>
+    private IEnumerator CockpitShots()
+    {
+        var folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "cockpits"));
+        Directory.CreateDirectory(folder);
+        Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+        yield return new WaitForSecondsRealtime(1f);
+        CaptureHideUi = true;
+        GameSettings.Bots = 3;
+        GameSettings.Location = GameLocation.Forest;
+        PlayerProfile.Earn(50000);
+        for (var i = 0; i < CarCatalog.All.Length; i++)
+        {
+            PlayerProfile.GrantCar(i);
+            PlayerProfile.TryRepair(i);
+            GameSettings.CarType = i;
+            var first = !_virtualMode;
+            EnterVirtualMode();
+            yield return new WaitForSecondsRealtime(first ? 3f : 0.5f);
+            _screen = UiScreen.Game;
+            if (_mode != GameMode.Race) ChangeMode(GameMode.Race);
+            else StartRound();
+            _view = ViewMode.Chase;
+            _snapChaseCamera = true;
+            yield return DriveFor(6f);
+            yield return Shot(folder, "car" + i, CarCatalog.Get(i).Id + "-chase");
+            _view = ViewMode.Driver;
+            _snapChaseCamera = true;
+            yield return Shot(folder, "car" + i, CarCatalog.Get(i).Id + "-cockpit");
+        }
+
+        CaptureHideUi = false;
+        CaptureAutopilot = false;
+        Debug.Log("COCKPITS_DONE " + folder);
     }
 
     /// <summary>Saves a transparent preview render over a dark studio grey.</summary>

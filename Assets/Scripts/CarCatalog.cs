@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Which model a car uses (see RealCarModel): Buggy = hot hatch, Tuner = sports coupe, Muscle =
-/// muscle car, Super = supercar, Rally = rally-raid truck, Offroad = grand tourer, GT = GT racer,
+/// muscle car, Super = supercar, Rally = rally-raid truck, Offroad = classic wedge supercar, GT = hypercar,
 /// Proto = Le Mans prototype. The enum names are historical (saves and the store refer to the ids).
 /// </summary>
 public enum CarBody { Buggy, Tuner, Muscle, Super, Rally, Offroad, GT, Proto }
@@ -86,16 +86,16 @@ public static class CarCatalog
         },
         new CarSpec
         {
-            Id = "titan", Name = "Titan X", Class = "Grand tourer", Body = CarBody.Offroad, DefaultColor = 3,
-            TopSpeed = 1.38f, Acceleration = 3.00f, TurnRate = 170f, Grip = 11.5f, Drift = 0.35f, Mass = 1.55f, OffRoad = 0.45f,
-            HalfWidth = 0.054f, HalfLength = 0.131f
+            Id = "titan", Name = "Titan X", Class = "Classic supercar", Body = CarBody.Offroad, DefaultColor = 3,
+            TopSpeed = 1.38f, Acceleration = 3.00f, TurnRate = 172f, Grip = 11f, Drift = 0.5f, Mass = 1.3f, OffRoad = 0.45f,
+            HalfWidth = 0.056f, HalfLength = 0.123f
         },
         // Premium cars (bought in the store for real money).
         new CarSpec
         {
-            Id = "stinger", Name = "Stinger GT", Class = "GT racer", Body = CarBody.GT, DefaultColor = 5,
-            TopSpeed = 1.43f, Acceleration = 3.38f, TurnRate = 187f, Grip = 12f, Drift = 0.5f, Mass = 1.25f, OffRoad = 0.5f,
-            HalfWidth = 0.054f, HalfLength = 0.132f
+            Id = "stinger", Name = "Stinger GT", Class = "Hypercar", Body = CarBody.GT, DefaultColor = 5,
+            TopSpeed = 1.49f, Acceleration = 3.45f, TurnRate = 192f, Grip = 13.5f, Drift = 0.3f, Mass = 1.15f, OffRoad = 0.4f,
+            HalfWidth = 0.056f, HalfLength = 0.131f
         },
         new CarSpec
         {

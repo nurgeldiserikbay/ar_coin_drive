@@ -62,7 +62,7 @@ All apps → Create app:
   CAMERAS, FRIENDS AND GARAGE
   • Behind the car, cockpit or TV cameras around the circuit
   • Local multiplayer: up to 4 players on the same Wi-Fi or hotspot
-  • Eight realistic cars: hot hatch, sports coupe, muscle car, supercar, rally-raid truck, grand tourer, GT racer and Le Mans prototype
+  • Eight realistic cars: hot hatch, sports coupe, muscle car, supercar, rally-raid truck, classic wedge supercar, hypercar and Le Mans prototype
   • Upgrade the engine, tyres and weight, repair wear, pick paint, finish, rims, spoiler and stripes
 
   The game contains ads. The optional VIP pass removes ads and doubles the coins you earn.

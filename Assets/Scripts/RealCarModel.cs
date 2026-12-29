@@ -49,8 +49,8 @@ public static class RealCarModel
         { CarBody.Muscle, new CarModel("broadside", 5.08f) },
         { CarBody.Super, new CarModel("bluehour", 4.63f) },
         { CarBody.Rally, new CarModel("rallyraid", 4.65f) },
-        { CarBody.Offroad, new CarModel("longnote", 4.73f) },
-        { CarBody.GT, new CarModel("windshift", 4.76f, true) },
+        { CarBody.Offroad, new CarModel("wedge", 4.43f) },
+        { CarBody.GT, new CarModel("hypercar", 4.72f, true) },
         { CarBody.Proto, new CarModel("endurance", 4.91f, true) }
     };
 

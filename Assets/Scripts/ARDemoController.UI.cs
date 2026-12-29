@@ -1269,7 +1269,7 @@ public sealed partial class ARDemoController
         }
     }
 
-    private const string CarCredits = "Car models: Zuujis (CC0); rally-raid and Le Mans cars by drcollect, CC BY 4.0, modified";
+    private const string CarCredits = "Car models: Zuujis (CC0); Collect Cars by drcollect (CC BY 4.0), modified";
 
     /// <summary>Privacy policy link and, where consent law applies, the ad consent choice.</summary>
     private void PrivacyRow(float x, ref float y, float width, float row)

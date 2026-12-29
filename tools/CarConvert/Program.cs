@@ -73,9 +73,9 @@ internal static class Program
         ("skipjack", "zuujis/skipjack.glb", 0, Mode.Car),
         ("quickstep", "zuujis/quickstep.glb", 0, Mode.Car),
         ("broadside", "zuujis/broadside.glb", 0, Mode.Car),
-        ("longnote", "zuujis/longnote.glb", 0, Mode.Car),
         ("bluehour", "zuujis/bluehour.glb", 0, Mode.Car),
-        ("windshift", "zuujis/windshift.glb", 0, Mode.OwnWing),
+        ("wedge", "collect/wedge.glb", 20000, Mode.Car),
+        ("hypercar", "collect/hypercar.glb", 20000, Mode.OwnWing),
         ("rallyraid", "collect/rally.glb", 20000, Mode.Car),
         ("endurance", "collect/endurance.glb", 20000, Mode.OwnWing),
         ("rim-sport", "zuujis/bluehour.glb", 0, Mode.Rim),
@@ -146,6 +146,17 @@ internal static class Program
 
             if (part.Kind != PartKind.Aero) model.Parts.Add(part);
         }
+
+        // Some models name their wheels from the other side; go by where each hub actually is
+        // (front = +Z, left = -X once mirrored into Unity's axes).
+        foreach (var part in model.Parts.Where(p => p.IsWheel))
+        {
+            var front = part.Pivot.Z > 0f;
+            var left = part.Pivot.X < 0f;
+            part.Kind = front ? left ? PartKind.WheelFL : PartKind.WheelFR : left ? PartKind.WheelBL : PartKind.WheelBR;
+        }
+
+        model.Parts.Sort((a, b) => a.Kind.CompareTo(b.Kind));
 
         // Zuujis keeps mirrors, spoilers and splitters in one node; sort them once the body is in.
         if (parts.TryGetValue(PartKind.Aero, out var aero))
@@ -506,6 +517,8 @@ internal static class Program
             for (var i = 0; i < part.P.Count; i++)
             {
                 var material = model.Materials[part.VM[i]];
+                // The hypercar draws a glowing ring round its wheels: a polished rim lip instead.
+                if (part.IsWheel && material.Glow > 0f) material = RimLip;
                 var paint = material.Paint && !part.IsWheel && part.Kind != PartKind.Single;
                 var rgb = paint ? Vector3.One : material.Color;
                 part.Colors[i * 4] = ToByte(rgb.X);
@@ -518,6 +531,8 @@ internal static class Program
             }
         }
     }
+
+    private static readonly Material RimLip = new Material { Name = "(rim lip)", Color = new Vector3(0.78f, 0.79f, 0.80f), Gloss = 0.75f, Metal = 1f };
 
     private static byte ToByte(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
 
@@ -657,7 +672,20 @@ internal static class Program
             var roof = body.P.Where(p => Math.Abs(p.Z - eyeZ) < 0.08f * length && Math.Abs(p.X) < 0.3f * halfWidth).Select(p => p.Y).DefaultIfEmpty(bodyMax.Y).Max();
             model.Eye = new Vector3(0f, roof + 0.06f, eyeZ);
         }
+
+        if (EyeOverrides.TryGetValue(model.Name, out var eye)) model.Eye = eye;
     }
+
+    /// <summary>
+    /// Driver views placed by hand where the glass does not show the windscreen foot: the hypercar's
+    /// tinted canopy runs down to the nose, and the wedge's flat windscreen has vertices only at its
+    /// corners. Both a little back from the windscreen foot so the steeply falling nose stays in view.
+    /// </summary>
+    private static readonly Dictionary<string, Vector3> EyeOverrides = new Dictionary<string, Vector3>
+    {
+        { "hypercar", new Vector3(0f, 1.22f, 0.85f) },
+        { "wedge", new Vector3(0f, 1.15f, 0.80f) },
+    };
 
     private static void WriteVector(BinaryWriter w, Vector3 v)
     {
