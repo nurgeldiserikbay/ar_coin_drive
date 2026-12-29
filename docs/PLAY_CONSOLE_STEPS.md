@@ -6,8 +6,8 @@
 
 | Что | Где |
 |---|---|
-| Сборка для закрытого теста (только тестовая реклама) | `build/ARCoinDrive-1.0-4-testing.aab`, versionCode 4 |
-| Отладочные символы (для Play, чтобы не было предупреждения) | `build/ARCoinDrive-1.0-4-testing-*.symbols.zip` |
+| Сборка для закрытого теста (только тестовая реклама) | `build/ARCoinDrive-1.0-5-testing.aab`, versionCode 5 |
+| Отладочные символы (для Play, чтобы не было предупреждения) | `build/ARCoinDrive-1.0-5-testing-*.symbols.zip` |
 | Иконка 512×512 | `build/store-art/icon-512.png` |
 | Баннер 1024×500 (Feature graphic) | `build/store-art/feature-graphic-1024x500.jpg` |
 | Скриншоты телефона 1920×1080, по порядку | `build/store-art/screenshot-1.jpg` … `screenshot-8.jpg` |
@@ -16,8 +16,9 @@
 
 Как пересобрать картинки после изменений графики:
 1. Unity `-executeMethod ARCoinDriveRelease.BuildUiCapture -buildTarget Win64`.
-2. Запустить `build/uicapture/ARCoinDrive.exe -storeart`. Около минуты игра идёт на весь экран.
-3. Выполнить `tools/StoreArtCompose.ps1`.
+2. Запустить `build/uicapture/ARCoinDrive.exe -branding`, затем `tools/BrandingCompose.ps1`: иконка и логотип заставки из рендера машины и монеты.
+3. Запустить `build/uicapture/ARCoinDrive.exe -storeart`. Около минуты игра идёт на весь экран.
+4. Выполнить `tools/StoreArtCompose.ps1`.
 
 ## 1. Создать приложение
 
@@ -34,33 +35,35 @@ All apps → Create app:
 - **Short description** (до 80 символов):
 
   ```
-  Race tiny RC cars on your floor in AR: loops, jumps, battles and coins.
+  Race real cars on full circuits or on your own floor in AR. Car battles too.
   ```
 
 - **Full description:**
 
   ```
-  Turn your floor into a race track! AR Coin Drive puts a tiny radio-controlled car in your room and lets you race it around a track that fits your floor.
+  Real cars, real circuits, and your own floor as the track. AR Coin Drive puts realistic race cars on full-size circuits and, on ARCore phones, on a track laid out across your room.
 
   RACE
-  • 13 tracks in 4 sizes, from a small rug to a 25 m Marathon lap across a big room
-  • Loop-the-loops and jump ramps: steer in the air to spin, land straight for coins
-  • Race up to 3 computer rivals, grab coins for a speed boost
+  • Three full-size circuits: Pine Valley in the forest hills, Red Mesa in the desert and the Bayside waterfront
+  • One-minute laps against up to 3 computer rivals on Easy, Normal or Hard
+  • Brake before the corners and stay on the asphalt: grass and gravel slow you down
+  • Drive through coins for a speed boost
 
   BATTLE
-  • Bumper battles in a shrinking ring
-  • Ram your rivals with your nose, side hits hurt most
-  • Wreck them or push them out to win the round
+  • Car battles in a shrinking ring
+  • Ram with your nose, side hits hurt most
+  • Wreck rivals or push them out: first to three knockouts wins
 
-  PLAY ANYWHERE
-  • AR mode on ARCore phones: the car drives on your real floor and bumps into real walls and furniture
-  • No AR? Play in a virtual house, backyard or workshop
-  • Chase camera, driver's seat or your own phone view
+  PLAY IN AR
+  • On ARCore phones: 13 tracks in 4 sizes on your real floor, from a 2 m square to a 25 m Marathon lap
+  • Every track shows how much floor it needs before you place it
+  • No AR? The three circuits work on any phone
 
-  FRIENDS AND GARAGE
+  CAMERAS, FRIENDS AND GARAGE
+  • Behind the car, cockpit or TV cameras around the circuit
   • Local multiplayer: up to 4 players on the same Wi-Fi or hotspot
   • Eight realistic cars: hot hatch, sports coupe, muscle car, supercar, rally-raid truck, grand tourer, GT racer and Le Mans prototype
-  • Upgrade the engine, tyres and weight; pick paint, finish, rims, spoiler and stripes
+  • Upgrade the engine, tyres and weight, repair wear, pick paint, finish, rims, spoiler and stripes
 
   The game contains ads. The optional VIP pass removes ads and doubles the coins you earn.
   ```
@@ -120,9 +123,9 @@ Product ID вводите точно так, маленькими буквами
 1. Create track (или используйте «Closed testing – Alpha»).
 2. Testers: создайте список email минимум из **12 человек**, сохраните ссылку для участия и разошлите её.
 3. Countries: выберите страны.
-4. Create release → загрузите `ARCoinDrive-1.0-4-testing.aab`. При первой загрузке согласитесь на **Play App Signing**: Google хранит ключ подписи приложения, а наш ключ TheLightCome становится ключом загрузки (тот же, что у Fruit Tree).
-5. Символы: после загрузки откройте App bundle explorer → выберите версию 4 → Downloads → **Native debug symbols** → загрузите `.symbols.zip`. Предупреждение про deobfuscation file можно игнорировать: R8/ProGuard не используется.
-6. Release name: `1.0 (4) test ads`; Release notes:
+4. Create release → загрузите `ARCoinDrive-1.0-5-testing.aab`. При первой загрузке согласитесь на **Play App Signing**: Google хранит ключ подписи приложения, а наш ключ TheLightCome становится ключом загрузки (тот же, что у Fruit Tree).
+5. Символы: после загрузки откройте App bundle explorer → выберите версию 5 → Downloads → **Native debug symbols** → загрузите `.symbols.zip`. Предупреждение про deobfuscation file можно игнорировать: R8/ProGuard не используется.
+6. Release name: `1.0 (5) test ads`; Release notes:
 
    ```
    <en-US>
@@ -135,6 +138,6 @@ Product ID вводите точно так, маленькими буквами
 
 ## 7. После закрытого теста — продакшн
 
-1. Скажите мне, и я соберу **Production AAB** с настоящей рекламой и **versionCode 5** (`ARCoinDriveRelease.BuildBundle`).
+1. Скажите мне, и я соберу **Production AAB** с настоящей рекламой и **versionCode 6** (`ARCoinDriveRelease.BuildBundle`).
 2. Apply for production → загрузите его в Production.
 3. В AdMob привяжите приложение к Play (шаг 5.2). Если указан сайт разработчика, добавьте на него `app-ads.txt` (строку покажет AdMob).

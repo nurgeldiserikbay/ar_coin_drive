@@ -1,8 +1,10 @@
 # Builds the Google Play listing images in build/store-art from the raw 1920x1080 shots that the
-# UI capture build takes with -storeart (build/uicapture/storeart).
+# UI capture build takes with -storeart (build/uicapture/storeart), in the game's motorsport style:
+# graphite, racing red, Chakra Petch.
 #   1. Unity -executeMethod ARCoinDriveRelease.BuildUiCapture -buildTarget Win64
 #   2. build/uicapture/ARCoinDrive.exe -storeart        (full screen for about a minute)
-#   3. powershell -ExecutionPolicy Bypass -File tools/StoreArtCompose.ps1
+#   3. powershell -ExecutionPolicy Bypass -File tools/BrandingCompose.ps1   (new logo and icon first)
+#   4. powershell -ExecutionPolicy Bypass -File tools/StoreArtCompose.ps1
 Add-Type -AssemblyName System.Drawing
 $proj = Split-Path -Parent $PSScriptRoot
 $raw  = "$proj\build\uicapture\storeart"
@@ -12,13 +14,15 @@ Get-ChildItem $out -File | Remove-Item
 
 $fonts = New-Object Drawing.Text.PrivateFontCollection
 $fonts.AddFontFile("$proj\Assets\Resources\Fonts\ChakraPetch-Bold.ttf")
-$fonts.AddFontFile("$proj\Assets\Resources\Fonts\ChakraPetch-SemiBold.ttf")
-$bold = $fonts.Families | ? { $_.Name -eq 'Chakra Petch' } | Select-Object -First 1
-if (-not $bold) { $bold = $fonts.Families[0] }
+$bold = $fonts.Families[0]
 
 $jpeg = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq 'image/jpeg'
 $quality = New-Object Drawing.Imaging.EncoderParameters 1
 $quality.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 93L
+
+$white = [Drawing.Color]::White
+$red   = [Drawing.Color]::FromArgb(255, 237, 43, 36)     # UiKit.AccentColor
+$grey  = [Drawing.Color]::FromArgb(255, 196, 200, 206)
 
 function New-Canvas($w, $h) {
     $b = New-Object Drawing.Bitmap $w, $h, ([Drawing.Imaging.PixelFormat]::Format24bppRgb)
@@ -29,84 +33,87 @@ function New-Canvas($w, $h) {
     return $b, $g
 }
 
-function Draw-Text($g, $text, $size, $color, $centerX, $y, $maxWidth, $style) {
-    # One line: shrink until it fits, then a soft shadow and a dark outline under the fill.
-    $probe = New-Object Drawing.Font $bold, $size, ([Drawing.FontStyle]$style), ([Drawing.GraphicsUnit]::Pixel)
-    $measured = $g.MeasureString($text, $probe, 100000).Width
-    if ($measured -gt $maxWidth * .97) { $size = $size * $maxWidth * .97 / $measured }
+# One line of text, left aligned, shrunk to fit, slanted like the in-game titles.
+function Draw-Text($g, $text, $size, $color, $x, $y, $maxWidth, $skew) {
+    $probe = New-Object Drawing.Font $bold, $size, ([Drawing.FontStyle]::Bold), ([Drawing.GraphicsUnit]::Pixel)
+    $measured = $g.MeasureString($text, $probe, 100000, [Drawing.StringFormat]::GenericTypographic).Width
+    if ($measured -gt $maxWidth) { $size = $size * $maxWidth / $measured }
     $path = New-Object Drawing.Drawing2D.GraphicsPath
-    $format = New-Object Drawing.StringFormat; $format.Alignment = 'Center'
-    $rect = New-Object Drawing.RectangleF ($centerX - $maxWidth / 2 - 200), $y, ($maxWidth + 400), ($size * 3)
-    $path.AddString($text, $bold, [int]$style, $size, $rect, $format)
-    $shadow = $path.Clone(); $m = New-Object Drawing.Drawing2D.Matrix; $m.Translate(0, $size * .07); $shadow.Transform($m)
-    $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(140, 0, 0, 0))), $shadow)
-    $pen = New-Object Drawing.Pen ([Drawing.Color]::FromArgb(200, 12, 16, 30)), ($size * .10); $pen.LineJoin = 'Round'
-    $g.DrawPath($pen, $path)
+    $path.AddString($text, $bold, [int][Drawing.FontStyle]::Bold, $size, (New-Object Drawing.PointF $x, $y), [Drawing.StringFormat]::GenericTypographic)
+    if ($skew) {
+        $m = New-Object Drawing.Drawing2D.Matrix 1, 0, (-0.2), 1, (0.2 * ($y + $size / 2)), 0
+        $path.Transform($m)
+    }
+    $shadow = $path.Clone(); $m = New-Object Drawing.Drawing2D.Matrix; $m.Translate(0, $size * .06); $shadow.Transform($m)
+    $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(150, 0, 0, 0))), $shadow)
     $g.FillPath((New-Object Drawing.SolidBrush $color), $path)
+    return $path.GetBounds()
 }
 
+# Graphite like the menu: a vertical gradient, faint carbon twill and two livery slashes on the right.
 function Fill-Background($g, $w, $h) {
-    # The game's dark navy with an orange glow, like the menu.
     $rect = New-Object Drawing.Rectangle 0, 0, $w, $h
-    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush $rect, ([Drawing.Color]::FromArgb(255, 14, 20, 38)), ([Drawing.Color]::FromArgb(255, 32, 22, 52)), 90
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush $rect, ([Drawing.Color]::FromArgb(255, 34, 37, 42)), ([Drawing.Color]::FromArgb(255, 12, 13, 15)), 90
     $g.FillRectangle($brush, $rect)
-    $glow = New-Object Drawing.Drawing2D.GraphicsPath
-    $glow.AddEllipse(-$w * .2, -$h * .55, $w * 1.4, $h * .9)
-    $pg = New-Object Drawing.Drawing2D.PathGradientBrush $glow
-    $pg.CenterColor = [Drawing.Color]::FromArgb(120, 240, 120, 20)
-    $pg.SurroundColors = @([Drawing.Color]::FromArgb(0, 240, 120, 20))
-    $g.FillPath($pg, $glow)
+    $twill = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(9, 255, 255, 255))
+    $cell = 10
+    for ($y = 0; $y -lt $h; $y += $cell) {
+        for ($x = (($y / $cell) % 2) * $cell; $x -lt $w; $x += $cell * 2) { $g.FillRectangle($twill, $x, $y, $cell, $cell) }
+    }
+    foreach ($s in @(@(0.80, 0.045, 150), @(0.87, 0.02, 60))) {
+        $x0 = $w * $s[0]; $sw = $w * $s[1]
+        $pts = @((New-Object Drawing.PointF ($x0 + $h * 0.35), 0), (New-Object Drawing.PointF ($x0 + $h * 0.35 + $sw), 0),
+                 (New-Object Drawing.PointF ($x0 + $sw), $h), (New-Object Drawing.PointF $x0, $h))
+        $g.FillPolygon((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb($s[2], $red))), $pts)
+    }
 }
 
 function Draw-Framed($g, $img, $x, $y, $w, $h) {
-    $r = 26
-    $frame = New-Object Drawing.Drawing2D.GraphicsPath
-    $frame.AddArc($x, $y, $r * 2, $r * 2, 180, 90); $frame.AddArc($x + $w - $r * 2, $y, $r * 2, $r * 2, 270, 90)
-    $frame.AddArc($x + $w - $r * 2, $y + $h - $r * 2, $r * 2, $r * 2, 0, 90); $frame.AddArc($x, $y + $h - $r * 2, $r * 2, $r * 2, 90, 90)
-    $frame.CloseFigure()
-    $shadow = $frame.Clone(); $m = New-Object Drawing.Drawing2D.Matrix; $m.Translate(0, 12); $shadow.Transform($m)
-    $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(120, 0, 0, 0))), $shadow)
-    $g.SetClip($frame)
+    $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(130, 0, 0, 0))), $x + 10, $y + 14, $w, $h)
     $g.DrawImage($img, $x, $y, $w, $h)
-    $g.ResetClip()
-    $g.DrawPath((New-Object Drawing.Pen ([Drawing.Color]::FromArgb(255, 245, 150, 30)), 6), $frame)
+    $g.DrawRectangle((New-Object Drawing.Pen ([Drawing.Color]::FromArgb(60, 255, 255, 255)), 2), $x, $y, $w, $h)
+    # Racing-red bar along the bottom edge, like the selected tab in the game.
+    $g.FillRectangle((New-Object Drawing.SolidBrush $red), $x, $y + $h, $w * 0.32, 8)
 }
 
-$white  = [Drawing.Color]::White
-$orange = [Drawing.Color]::FromArgb(255, 255, 176, 46)
 $shots = @(
-    @('loop-clean',     'LOOP THE LOOP',             'Race tiny RC cars through loops and over jumps'),
-    @('race-chase',     'RACE 3 RIVALS',             '5 laps, coins for boosts, every place counts'),
-    @('jump',           'JUMP, SPIN, LAND IT',       'Steer in the air - clean landings pay coins'),
-    @('race-phone',     'YOUR ROOM IS THE TRACK',    'AR on ARCore phones, or play in virtual rooms'),
-    @('battle-chase',   'BUMPER BATTLES',            'Ram your rivals out of a shrinking ring'),
-    @('backyard-chase', '8 TRACKS, 3 PLACES',        'House, backyard and workshop'),
-    @('workshop-phone', 'PLAY WITH FRIENDS',         'Up to 4 players on the same Wi-Fi'),
-    @('garage',         'UPGRADE YOUR CARS',         'Tune speed and grip, paint and style them')
+    @('forest-chase',   'REAL CIRCUITS',           'One-minute laps against three rivals at Pine Valley'),
+    @('forest-cockpit', 'DRIVE FROM THE COCKPIT',  'Behind the car, cockpit or TV cameras around the track'),
+    @('desert-chase',   'BRAKE LATE, CORNER FAST', 'Grass and gravel slow you down: stay on the asphalt'),
+    @('coast-tv',       'THREE VENUES',            'Pine Valley, Red Mesa and the Bayside waterfront'),
+    @('coast-battle',   'CAR BATTLES',             'Ram rivals out of a shrinking ring'),
+    @('garage',         'EIGHT REALISTIC CARS',    'From a hot hatch to a Le Mans prototype: tune and paint'),
+    @('circuits',       '13 TRACKS FOR YOUR FLOOR','AR on ARCore phones: the track is sized to your room'),
+    @('menu',           'PLAY WITH FRIENDS',       'Up to 4 players on the same Wi-Fi')
 )
 $n = 1
 foreach ($s in $shots) {
     $src = [Drawing.Image]::FromFile("$raw\art-$($s[0]).png")
     $b, $g = New-Canvas 1920 1080
     Fill-Background $g 1920 1080
-    Draw-Text $g $s[1] 92 $white 960 18 1760 0
-    Draw-Text $g $s[2] 44 $orange 960 128 1700 0
+    $title = Draw-Text $g $s[1] 86 $white 150 34 1300 $true
+    $g.FillRectangle((New-Object Drawing.SolidBrush $red), 150, 142, 84, 8)
+    Draw-Text $g $s[2] 40 $grey 252 128 1350 $false | Out-Null
     # 16:9 game frame under the captions.
-    Draw-Framed $g $src 260 200 1400 788
+    Draw-Framed $g $src 260 206 1400 788
     $b.Save(("$out\screenshot-{0}.jpg" -f $n), $jpeg, $quality)
     $g.Dispose(); $b.Dispose(); $src.Dispose(); $n++
 }
 
-# Feature graphic 1024x500: the loop shot, a dark fade on the left, the logo.
-$src = [Drawing.Image]::FromFile("$raw\art-loop-clean.png"); $b, $g = New-Canvas 1024 500
-# Crop 1920x938 (2.048:1) around the loop, a little right of centre.
-$g.DrawImage($src, (New-Object Drawing.Rectangle 0, 0, 1024, 500), (New-Object Drawing.Rectangle 0, 90, 1920, 938), [Drawing.GraphicsUnit]::Pixel)
-$rect = New-Object Drawing.Rectangle 0, 0, 560, 500
-$brush = New-Object Drawing.Drawing2D.LinearGradientBrush $rect, ([Drawing.Color]::FromArgb(235, 14, 20, 38)), ([Drawing.Color]::FromArgb(0, 14, 20, 38)), 0
-$g.FillRectangle($brush, $rect)
+# Feature graphic 1024x500: the Red Mesa shot without the HUD, a graphite fade on the left, the wordmark.
+$src = [Drawing.Image]::FromFile("$raw\art-desert-clean.png"); $b, $g = New-Canvas 1024 500
+$g.DrawImage($src, (New-Object Drawing.Rectangle 0, 0, 1024, 500), (New-Object Drawing.Rectangle 0, 71, 1920, 938), [Drawing.GraphicsUnit]::Pixel)
+# One brush for the whole fade: solid behind the logo, clear by x = 720 (two brushes leave a seam).
+$rect = New-Object Drawing.Rectangle -2, 0, 722, 500
+$brush = New-Object Drawing.Drawing2D.LinearGradientBrush $rect, ([Drawing.Color]::Black), ([Drawing.Color]::Black), 0
+$blend = New-Object Drawing.Drawing2D.ColorBlend 3
+$blend.Colors = @([Drawing.Color]::FromArgb(225, 14, 15, 17), [Drawing.Color]::FromArgb(225, 14, 15, 17), [Drawing.Color]::FromArgb(0, 14, 15, 17))
+$blend.Positions = @(0.0, 0.42, 1.0)
+$brush.InterpolationColors = $blend
+$g.FillRectangle($brush, 0, 0, 719, 500)
 $logo = [Drawing.Image]::FromFile("$proj\Assets\Resources\ARCoinDriveLogo.png")
-$g.DrawImage($logo, 6, 18, 370, 370)
-Draw-Text $g 'Loops, jumps and RC races' 32 $white 196 392 360 0
+$g.DrawImage($logo, 0, 70, 480, [int](480 * $logo.Height / $logo.Width))
+Draw-Text $g 'Real cars. Real circuits. Your floor.' 28 $white 52 352 400 $false | Out-Null
 $b.Save("$out\feature-graphic-1024x500.jpg", $jpeg, $quality)
 $g.Dispose(); $b.Dispose(); $src.Dispose(); $logo.Dispose()
 

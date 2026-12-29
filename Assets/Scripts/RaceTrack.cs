@@ -820,7 +820,10 @@ public sealed partial class RaceTrack
         }
     }
 
-    /// <summary>Start/finish gantry: two posts outside the barriers and a banner over the line.</summary>
+    /// <summary>
+    /// Start/finish gantry: steel posts outside the barriers, a two-beam steel frame over the line
+    /// with the start lights (two rows of five) in the middle and chequered panels either side.
+    /// </summary>
     private void AddGantry(FlatMeshBuilder builder)
     {
         var center = _center[0];
@@ -829,14 +832,39 @@ public sealed partial class RaceTrack
         var span = RailOffset + 0.035f;
         const float height = 0.20f;
         const float post = 0.006f;
+        const float along = 0.012f;
         foreach (var side in new[] { -1f, 1f })
-            builder.AddBox(Gantry, Flat(center, tangent, outward, 0.012f, side * span, height * 0.5f),
+            builder.AddBox(Gantry, Flat(center, tangent, outward, along, side * span, height * 0.5f),
                 new Vector3(post, height, post), tangent, outward);
 
-        builder.AddBox(Banner, Flat(center, tangent, outward, 0.012f, 0f, height - 0.018f),
-            new Vector3(span * 2f + 0.012f, 0.036f, 0.004f), tangent, outward);
-        builder.AddBox(Gantry, Flat(center, tangent, outward, 0.012f, 0f, height + 0.002f),
+        // Frame: top and bottom beams.
+        builder.AddBox(Gantry, Flat(center, tangent, outward, along, 0f, height + 0.002f),
             new Vector3(span * 2f + 0.014f, 0.005f, 0.008f), tangent, outward);
+        builder.AddBox(Gantry, Flat(center, tangent, outward, along, 0f, height - 0.036f),
+            new Vector3(span * 2f + 0.010f, 0.004f, 0.006f), tangent, outward);
+
+        // Light panel with two rows of five red lights, seen from both directions.
+        const float cell = 0.011f;
+        var panel = cell * 5f + 0.008f;
+        builder.AddBox(Banner, Flat(center, tangent, outward, along, 0f, height - 0.017f),
+            new Vector3(panel, 0.030f, 0.004f), tangent, outward);
+        for (var column = 0; column < 5; column++)
+        for (var row = 0; row < 2; row++)
+            builder.AddBox(CurbRed, Flat(center, tangent, outward, along, (column - 2f) * cell, height - 0.011f - row * 0.012f),
+                new Vector3(0.0075f, 0.0075f, 0.0056f), tangent, outward);
+
+        // Chequered panels from the light panel out to the posts.
+        const float check = 0.0075f;
+        var count = Mathf.FloorToInt((span - panel * 0.5f - post) / check);
+        foreach (var side in new[] { -1f, 1f })
+        for (var k = 0; k < count; k++)
+        for (var row = 0; row < 4; row++)
+        {
+            var lateral = side * (panel * 0.5f + (k + 0.5f) * check);
+            builder.AddBox((k + row) % 2 == 0 ? CheckerDark : CurbWhite,
+                Flat(center, tangent, outward, along, lateral, height - 0.0055f - row * check),
+                new Vector3(check, check, 0.003f), tangent, outward);
+        }
     }
 
     private static Vector3 Flat(Vector2 center, Vector2 tangent, Vector2 outward, float along, float lateral, float height)

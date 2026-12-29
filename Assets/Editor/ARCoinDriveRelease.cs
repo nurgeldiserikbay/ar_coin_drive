@@ -24,7 +24,7 @@ public static class ARCoinDriveRelease
     // Raise VersionCode for EVERY upload to Google Play (Play rejects a code it has seen).
     // Set here, not in Player Settings, because the Android build profile keeps its own copy.
     public const string VersionName = "1.0";
-    public const int VersionCode = 4;
+    public const int VersionCode = 5;
 
     /// <summary>Closed testing: signed .aab that shows only Google's test ads.</summary>
     [MenuItem("AR Coin Drive/Build Signed AAB - Testing (test ads)")]

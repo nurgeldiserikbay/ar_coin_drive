@@ -695,23 +695,37 @@ public sealed partial class ARDemoController
         GameSettings.Arena = (ArenaShape)_ui.Segmented(new Rect(list.x + U(96f), y, half, U(36f)), new[] { "RING", "SQUARE" }, (int)GameSettings.Arena, 12);
         GameSettings.ArenaSize = _ui.Segmented(new Rect(list.x + U(96f) + half + U(8f), y, half, U(36f)), BattleArena.SizeNames, GameSettings.ArenaSize, 12);
 
-        // Mini map of the chosen layout: dots along the centre line.
-        _ui.Panel(map, new Color(0.08f, 0.10f, 0.13f, 0.9f));
+        // Mini map of the chosen layout on a 1 m floor grid, in the same TV-graphic style as the circuits.
+        _ui.Panel(map);
         var chosen = RaceTrack.Get(GameSettings.Track, GameSettings.TrackSize);
-        var line = chosen.CenterLine;
         var extent = RaceTrack.SizeHalfExtent[(int)chosen.Size]; // the size actually used (some layouts need a bigger one)
-        var box = Mathf.Min(map.width, map.height) - U(40f);
-        var origin = map.center;
-        var step = Mathf.Max(1, line.Count / 90);
-        var dot = U(5f);
-        for (var i = 0; i < line.Count; i += step)
+        var box = Mathf.Min(map.width, map.height - U(30f)) - U(30f);
+        var floor = new Rect(map.center.x - box * 0.5f, map.center.y - U(12f) - box * 0.5f, box, box);
+        var metre = box / (extent * 2f);
+        var lines = Mathf.FloorToInt(extent);
+        for (var k = -lines; k <= lines; k++)
         {
-            var p = line[i] / extent * box * 0.5f;
-            _ui.Fill(new Rect(origin.x + p.x - dot * 0.5f, origin.y - p.y - dot * 0.5f, dot, dot), i == 0 ? Color.white : UiKit.AccentColor);
+            var grid = k == 0 ? new Color(1f, 1f, 1f, 0.10f) : new Color(1f, 1f, 1f, 0.05f);
+            _ui.Fill(new Rect(floor.center.x + k * metre - U(0.5f), floor.y, U(1f), floor.height), grid);
+            _ui.Fill(new Rect(floor.x, floor.center.y + k * metre - U(0.5f), floor.width, U(1f)), grid);
         }
 
+        // The outline keeps its true size and place on the floor (its bounds in metres).
+        var line = chosen.CenterLine;
+        var lo = line[0];
+        var hi = line[0];
+        foreach (var p in line)
+        {
+            lo = Vector2.Min(lo, p);
+            hi = Vector2.Max(hi, p);
+        }
+
+        var mid = (lo + hi) * 0.5f;
+        var size = (hi - lo) * metre;
+        CircuitMap(new Rect(floor.center.x + mid.x * metre - size.x * 0.5f, floor.center.y - mid.y * metre - size.y * 0.5f, size.x, size.y), chosen, UiKit.AccentColor);
+
         _ui.Text(new Rect(map.x, map.yMax - U(26f), map.width, U(22f)),
-            "Needs about " + (extent * 2f).ToString("0.0") + " x " + (extent * 2f).ToString("0.0") + " m of floor", 12, TextAnchor.MiddleCenter, UiKit.TextDim);
+            "Needs about " + (extent * 2f).ToString("0.0") + " x " + (extent * 2f).ToString("0.0") + " m of floor  •  grid 1 m", 12, TextAnchor.MiddleCenter, UiKit.TextDim);
     }
 
     /// <summary>
@@ -1552,7 +1566,11 @@ public sealed partial class ARDemoController
         }
         else if (_mode == GameMode.Battle)
         {
-            title = "BATTLE  •  RING " + Mathf.RoundToInt(_battleRadius * 200f) + " CM";
+            // On a circuit one unit is RaceTrack.WorldScale real metres; in a room it is one metre.
+            var ring = OnCircuit
+                ? Mathf.RoundToInt(_battleRadius * 2f * RaceTrack.WorldScale) + " M"
+                : Mathf.RoundToInt(_battleRadius * 200f) + " CM";
+            title = "BATTLE  •  RING " + ring;
             sub = "HP " + (player != null ? Mathf.CeilToInt(player.Health) : 0) + "  •  wins " + (player != null ? player.Wins : 0) + "/" + BattleWinsNeeded;
         }
         else

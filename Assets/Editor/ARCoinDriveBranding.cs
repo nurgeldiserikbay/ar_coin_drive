@@ -5,8 +5,8 @@ using UnityEngine;
 
 /// <summary>
 /// App name, Android adaptive icon and the splash logo.
-/// The PNGs come from the artwork in the repo's Branding folder (logo padded, icon foreground
-/// scaled to 88% so it stays inside the adaptive-icon safe zone).
+/// tools/BrandingCompose.ps1 makes the PNGs from a render of the game's own car and coin: graphite and
+/// racing red like the menu, the icon foreground inside the adaptive-icon safe zone.
 /// </summary>
 public static class ARCoinDriveBranding
 {
@@ -40,7 +40,7 @@ public static class ARCoinDriveBranding
         }
 
         PlayerSettings.SplashScreen.show = true;
-        PlayerSettings.SplashScreen.backgroundColor = new Color(0.04f, 0.14f, 0.26f);
+        PlayerSettings.SplashScreen.backgroundColor = new Color(0.07f, 0.075f, 0.085f);
         PlayerSettings.SplashScreen.unityLogoStyle = PlayerSettings.SplashScreen.UnityLogoStyle.LightOnDark;
         PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.AllSequential;
         if (logo != null)

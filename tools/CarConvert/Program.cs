@@ -637,11 +637,24 @@ internal static class Program
         var length = bodyMax.Z - bodyMin.Z;
         var rearTop = body.P.Where(p => p.Z < bodyMin.Z + 0.22f * length).Max(p => p.Y);
         model.WingMount = new Vector3(0f, rearTop, bodyMin.Z + 0.11f * length);
-        // Driver view: just above the roof (not a wing or fin) a little forward of the middle.
-        var eyeZ = bodyMin.Z + 0.55f * length;
+        // Driver view: a bonnet camera at driver-eye height just ahead of the windscreen (the windscreen's
+        // front-most glass), so the bonnet shows at the bottom of the screen. Roof if no glass.
         var halfWidth = (bodyMax.X - bodyMin.X) * 0.5f;
-        var roof = body.P.Where(p => Math.Abs(p.Z - eyeZ) < 0.08f * length && Math.Abs(p.X) < 0.3f * halfWidth).Select(p => p.Y).DefaultIfEmpty(bodyMax.Y).Max();
-        model.Eye = new Vector3(0f, roof + 0.06f, eyeZ);
+        var glass = Enumerable.Range(0, body.P.Count)
+            .Where(i => model.Materials[body.VM[i]].Glass && Math.Abs(body.P[i].X) < 0.3f * halfWidth && body.P[i].Z > bodyMin.Z + 0.3f * length)
+            .Select(i => body.P[i]).ToList();
+        if (glass.Count > 0)
+        {
+            var front = glass.Max(p => p.Z);
+            var foot = glass.Where(p => p.Z > front - 0.06f).Min(p => p.Y);
+            model.Eye = new Vector3(0f, foot + 0.32f, front + 0.05f);
+        }
+        else
+        {
+            var eyeZ = bodyMin.Z + 0.55f * length;
+            var roof = body.P.Where(p => Math.Abs(p.Z - eyeZ) < 0.08f * length && Math.Abs(p.X) < 0.3f * halfWidth).Select(p => p.Y).DefaultIfEmpty(bodyMax.Y).Max();
+            model.Eye = new Vector3(0f, roof + 0.06f, eyeZ);
+        }
     }
 
     private static void WriteVector(BinaryWriter w, Vector3 v)
@@ -683,7 +696,7 @@ internal static class Program
     private static void Report(Model model)
     {
         var size = model.Max - model.Min;
-        if (model.Get(PartKind.Body) != null) Console.WriteLine($"{model.Name,-10} eye {model.Eye.Y:F2} (top {model.Max.Y:F2})  wing mount {model.WingMount.Y:F2} {model.WingMount.Z:F2}");
+        if (model.Get(PartKind.Body) != null) Console.WriteLine($"{model.Name,-10} eye {model.Eye.Y:F2} {model.Eye.Z:F2} (top {model.Max.Y:F2})  wing mount {model.WingMount.Y:F2} {model.WingMount.Z:F2}");
         var triangles = model.Parts.Where(p => p.Kind != PartKind.Stripes).Sum(p => p.Triangles);
         Console.WriteLine($"{model.Name,-10} size {size.X:F2} x {size.Y:F2} x {size.Z:F2} m  wheel r {model.WheelRadius:F3}  tris {triangles}  "
                           + $"parts {string.Join(",", model.Parts.Select(p => p.Kind + ":" + p.Triangles))}");

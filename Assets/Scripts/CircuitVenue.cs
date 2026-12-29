@@ -512,21 +512,120 @@ public static class CircuitVenue
         const float half = 2.4f;
         const float y = -0.004f;
         ground.Quad(BConcrete, new Vector3(-half, y, -half), new Vector3(half, y, -half), new Vector3(half, y, half), new Vector3(-half, y, half), Vector3.up, Shade(0.95f));
-        // Team trucks parked in a row along one side of the apron.
+        // Team transporters parked in a row along one side of the apron, cabs towards the arena.
         var colors = new[] { BTruckA, BTruckB, BTruckC, BTruckB, BTruckA, BTruckC };
         for (var k = 0; k < colors.Length; k++)
         {
             var x = -half + 0.4f + k * 0.78f;
             var z = half + 0.35f;
             if (site.Track.DistanceToCenterLine(new Vector2(x, z)) < site.Track.RailOffset + 0.8f) continue;
-            // Trailer and cab (16 m and 6 m long, 4 m tall).
-            mesh.Box(colors[k], new Vector3(x, 0.08f, z), new Vector3(0.05f, 0f, 0f), new Vector3(0f, 0.075f, 0f), new Vector3(0f, 0f, 0.31f), Shade(1f));
-            mesh.Box(colors[k], new Vector3(x, 0.06f, z - 0.38f), new Vector3(0.048f, 0f, 0f), new Vector3(0f, 0.055f, 0f), new Vector3(0f, 0f, 0.06f), Shade(1f));
-            mesh.Box(BDark, new Vector3(x, 0.012f, z), new Vector3(0.046f, 0f, 0f), new Vector3(0f, 0.008f, 0f), new Vector3(0f, 0f, 0.3f), Shade(0.6f));
-            site.Obstacles.Add(WorldObstacle.Box(new Vector2(x, z - 0.05f), new Vector2(0.05f, 0.37f)));
+            BuildTruck(mesh, new Vector2(x, z), colors[k], colors[k] == BTruckB ? BTruckC : BTruckB);
+            site.Obstacles.Add(WorldObstacle.Box(new Vector2(x, z - 0.044f), new Vector2(0.052f, 0.36f)));
+            // Tyre stacks under the awning.
+            site.Obstacles.Add(WorldObstacle.Box(new Vector2(x + 0.078f, z + 0.06f), new Vector2(0.016f, 0.05f)));
         }
 
         site.Clear.Add((new Vector2(-half, 0f), new Vector2(half, 0f), half + 0.8f));
+    }
+
+    /// <summary>
+    /// A race team's transporter (sizes in real metres, cab towards -z): tractor unit with windscreen,
+    /// grille and lights, a box trailer with a livery band and three axles, and a side awning on +x
+    /// with tyre stacks under it.
+    /// </summary>
+    private static void BuildTruck(WorldMesh mesh, Vector2 at, int paint, int stripe)
+    {
+        const float m = 1f / RaceTrack.WorldScale;
+        Vector3 P(float x, float y, float z) => new Vector3(at.x + x * m, y * m, at.y + z * m);
+        Vector3 X(float h) => new Vector3(h * m, 0f, 0f);
+        Vector3 Y(float h) => new Vector3(0f, h * m, 0f);
+        Vector3 Z(float h) => new Vector3(0f, 0f, h * m);
+        var lit = Shade(1f);
+
+        // Trailer: 15.6 m long, 2.55 m wide, floor at 1.15 m, roof at 4 m.
+        mesh.Box(paint, P(0f, 2.575f, 0.3f), X(1.275f), Y(1.425f), Z(7.8f), lit);
+        mesh.Box(stripe, P(0f, 1.62f, 0.3f), X(1.29f), Y(0.16f), Z(7.815f), lit);
+        mesh.Box(stripe, P(0f, 1.98f, 0.3f), X(1.29f), Y(0.04f), Z(7.815f), lit);
+        mesh.Box(BDark, P(0f, 0.85f, -1.6f), X(1.15f), Y(0.3f), Z(4.6f), Shade(0.6f));
+        mesh.Box(BDark, P(0f, 0.95f, 5.9f), X(1.2f), Y(0.2f), Z(2.1f), Shade(0.6f));
+        mesh.Box(BDark, P(0f, 0.62f, 8.05f), X(1.25f), Y(0.12f), Z(0.06f), lit);
+        mesh.Box(BDark, P(0f, 2.6f, 8.11f), X(0.025f), Y(1.3f), Z(0.02f), lit); // rear door seam
+        foreach (var axle in new[] { 4.6f, 5.9f, 7.2f }) Axle(axle);
+
+        // Tractor unit: cab, roof fairing up to the trailer, glass, grille, bumper, lights.
+        mesh.Box(BDark, P(0f, 0.85f, -5.0f), X(1.0f), Y(0.2f), Z(5.2f), Shade(0.6f));
+        mesh.Box(paint, P(0f, 2.35f, -9.0f), X(1.25f), Y(1.35f), Z(1.2f), lit);
+        mesh.Box(paint, P(0f, 3.85f, -8.7f), X(1.2f), Y(0.15f), Z(0.9f), lit);
+        mesh.Box(stripe, P(0f, 1.62f, -9.0f), X(1.265f), Y(0.16f), Z(1.21f), lit);
+        mesh.Box(BGlass, P(0f, 2.95f, -10.22f), X(1.1f), Y(0.5f), Z(0.03f), lit);
+        mesh.Box(BGlass, P(0f, 2.95f, -9.45f), X(1.265f), Y(0.42f), Z(0.55f), lit);
+        mesh.Box(BDark, P(0f, 1.45f, -10.22f), X(0.8f), Y(0.4f), Z(0.03f), lit);
+        mesh.Box(BDark, P(0f, 0.75f, -10.3f), X(1.25f), Y(0.2f), Z(0.12f), lit);
+        foreach (var side in new[] { -1f, 1f })
+            mesh.Box(BWhite, P(side * 0.98f, 1.1f, -10.33f), X(0.17f), Y(0.08f), Z(0.02f), lit);
+        foreach (var axle in new[] { -9.1f, -6.1f, -4.8f }) Axle(axle);
+
+        // Awning on +x: a canopy sloping out from the trailer roof on two posts.
+        const float inner = 1.3f, outer = 5.3f;
+        var canopy = P((inner + outer) * 0.5f, 3.25f, 0.5f);
+        var across = new Vector3((outer - inner) * 0.5f * m, -0.3f * m, 0f);
+        var up = Vector3.Cross(Z(1f), across).normalized * (0.04f * m);
+        mesh.Box(stripe, canopy, across, up, Z(6.0f), lit, true);
+        foreach (var z in new[] { -5.4f, 6.4f })
+            mesh.Cylinder(BSteel, P(outer - 0.1f, 0f, z), 2.95f * m, 0.05f * m, lit, 6);
+
+        // Tyre stacks (four high) against the trailer.
+        foreach (var z in new[] { 0.6f, 1.4f, 2.2f })
+        {
+            var bottom = P(inner + 0.42f, 0f, z);
+            mesh.Cylinder(BDark, bottom, 1.0f * m, 0.33f * m, lit, 10);
+            Disc(mesh, BDark, bottom + Y(1.0f), Vector3.up, 0.33f * m, lit);
+            Disc(mesh, BSteel, bottom + Y(1.003f), Vector3.up, 0.2f * m, lit);
+        }
+
+        void Axle(float z)
+        {
+            foreach (var side in new[] { -1f, 1f })
+                Wheel(mesh, P(side * 1.0f, 0.5f, z), new Vector3(side, 0f, 0f), 0.5f * m, 0.3f * m);
+        }
+    }
+
+    /// <summary>A tyre lying on its side: tread band, sidewalls and a steel hub on the outer face.</summary>
+    private static void Wheel(WorldMesh mesh, Vector3 center, Vector3 outward, float radius, float width)
+    {
+        const int segments = 12;
+        var half = outward * (width * 0.5f);
+        var lit = Shade(1f);
+        for (var s = 0; s < segments; s++)
+        {
+            var a0 = s * Mathf.PI * 2f / segments;
+            var a1 = (s + 1) * Mathf.PI * 2f / segments;
+            var d0 = new Vector3(0f, Mathf.Cos(a0), Mathf.Sin(a0));
+            var d1 = new Vector3(0f, Mathf.Cos(a1), Mathf.Sin(a1));
+            mesh.Quad(BDark, mesh.Add(center - half + d0 * radius, d0, lit), mesh.Add(center + half + d0 * radius, d0, lit),
+                mesh.Add(center + half + d1 * radius, d1, lit), mesh.Add(center - half + d1 * radius, d1, lit));
+        }
+
+        Disc(mesh, BDark, center + half, outward, radius, lit);
+        Disc(mesh, BDark, center - half, -outward, radius, lit);
+        Disc(mesh, BSteel, center + half * 1.02f, outward, radius * 0.55f, lit);
+    }
+
+    /// <summary>A flat disc facing along the normal.</summary>
+    private static void Disc(WorldMesh mesh, int submesh, Vector3 center, Vector3 normal, float radius, Color color)
+    {
+        const int segments = 12;
+        var u = Vector3.Cross(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+        var v = Vector3.Cross(normal, u);
+        var c = mesh.Add(center, normal, color);
+        for (var s = 0; s < segments; s++)
+        {
+            var a0 = s * Mathf.PI * 2f / segments;
+            var a1 = (s + 1) * Mathf.PI * 2f / segments;
+            var p0 = mesh.Add(center + (u * Mathf.Cos(a0) + v * Mathf.Sin(a0)) * radius, normal, color);
+            var p1 = mesh.Add(center + (u * Mathf.Cos(a1) + v * Mathf.Sin(a1)) * radius, normal, color);
+            mesh.Quad(submesh, c, p0, p1, p1);
+        }
     }
 
     // ------------------------------------------------------------------ sea

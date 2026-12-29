@@ -96,33 +96,39 @@ public sealed class GaragePreview
         var minVertical = 2f * Mathf.Atan(Mathf.Tan(20f * Mathf.Deg2Rad) / _camera.aspect) * Mathf.Rad2Deg;
         _camera.fieldOfView = Mathf.Clamp(minVertical, 26f, 60f);
 
-        // Studio lighting for the shot: the scene's key light comes from above the camera's
-        // shoulder while the preview renders, then goes back to lighting the game.
+        StudioRender(_camera);
+    }
+
+    /// <summary>
+    /// Renders a camera with studio lighting: the scene's key light comes from above the camera's
+    /// shoulder with a bright fill while it renders, then goes back to lighting the game.
+    /// </summary>
+    public static void StudioRender(Camera camera)
+    {
         var key = RenderSettings.sun != null ? RenderSettings.sun : FindKeyLight();
-        if (key != null)
+        if (key == null)
         {
-            var rotation = key.transform.rotation;
-            var intensity = key.intensity;
-            var color = key.color;
-            key.transform.rotation = Quaternion.LookRotation(new Vector3(0.45f, -0.70f, 0.55f));
-            key.intensity = 1.0f;
-            key.color = new Color(1f, 0.98f, 0.95f);
-            // Bright studio fill so panels facing away from the key light still read.
-            var ambient = RenderSettings.ambientProbe;
-            var studio = new UnityEngine.Rendering.SphericalHarmonicsL2();
-            studio.AddAmbientLight(new Color(0.62f, 0.62f, 0.66f));
-            studio.AddDirectionalLight(Vector3.up, new Color(0.35f, 0.35f, 0.38f), 1f);
-            RenderSettings.ambientProbe = studio;
-            _camera.Render();
-            RenderSettings.ambientProbe = ambient;
-            key.transform.rotation = rotation;
-            key.intensity = intensity;
-            key.color = color;
+            camera.Render();
+            return;
         }
-        else
-        {
-            _camera.Render();
-        }
+
+        var rotation = key.transform.rotation;
+        var intensity = key.intensity;
+        var color = key.color;
+        key.transform.rotation = Quaternion.LookRotation(new Vector3(0.45f, -0.70f, 0.55f));
+        key.intensity = 1.0f;
+        key.color = new Color(1f, 0.98f, 0.95f);
+        // Bright studio fill so panels facing away from the key light still read.
+        var ambient = RenderSettings.ambientProbe;
+        var studio = new UnityEngine.Rendering.SphericalHarmonicsL2();
+        studio.AddAmbientLight(new Color(0.62f, 0.62f, 0.66f));
+        studio.AddDirectionalLight(Vector3.up, new Color(0.35f, 0.35f, 0.38f), 1f);
+        RenderSettings.ambientProbe = studio;
+        camera.Render();
+        RenderSettings.ambientProbe = ambient;
+        key.transform.rotation = rotation;
+        key.intensity = intensity;
+        key.color = color;
     }
 
     private static Light FindKeyLight()

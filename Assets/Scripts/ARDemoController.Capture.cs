@@ -28,6 +28,9 @@ public sealed partial class ARDemoController
 
     private IEnumerator CaptureAllScreens()
     {
+        // Keep running when the capture window loses focus: otherwise the game pauses itself
+        // (OnApplicationPause opens the pause menu at time scale 0) and the races freeze.
+        Application.runInBackground = true;
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-layouts") >= 0)
         {
             yield return LayoutShots();
@@ -38,6 +41,20 @@ public sealed partial class ARDemoController
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-laptest") >= 0)
         {
             yield return LapTest();
+            Application.Quit();
+            yield break;
+        }
+
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-branding") >= 0)
+        {
+            yield return BrandingShots();
+            Application.Quit();
+            yield break;
+        }
+
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-artrack") >= 0)
+        {
+            yield return ArTrackShots();
             Application.Quit();
             yield break;
         }
@@ -159,6 +176,15 @@ public sealed partial class ARDemoController
         GameSettings.TrackSize = TrackSize.L;
         GameSettings.Bots = 3;
         GameSettings.Location = GameLocation.Forest;
+
+        // The capture save's starter car is worn out from earlier runs: show a repaired red
+        // Vortex S with stripes instead, the car on the app icon.
+        PlayerProfile.Earn(20000);
+        PlayerProfile.GrantCar(3);
+        PlayerProfile.TryRepair(3);
+        PlayerProfile.SetPaint(3, 0);
+        PlayerProfile.TrySetOption(3, PlayerProfile.Option.Stripes, 1);
+        GameSettings.CarType = 3;
 
         // A desktop has no AR; the menu should look as it does on an ARCore phone.
         _arChecked = true;
@@ -358,6 +384,8 @@ public sealed partial class ARDemoController
     private IEnumerator DriveFor(float seconds)
     {
         CaptureAutopilot = true;
+        if (_screen == UiScreen.Pause) ClosePause();
+        Time.timeScale = 1f; // a focus-loss pause hidden behind _screen = Game would freeze the race
         if (_state == GameState.Ready || _state == GameState.Countdown)
         {
             _state = GameState.Countdown;
@@ -382,6 +410,139 @@ public sealed partial class ARDemoController
     private void ClosePauseIfOpen()
     {
         if (_screen == UiScreen.Pause) ClosePause();
+    }
+
+    /// <summary>
+    /// App icon art (-branding), saved to branding/ next to the exe with a transparent background:
+    /// the Vortex S in racing red, front three-quarter, with a gold coin standing behind it.
+    /// tools/BrandingCompose.ps1 puts it on the icon background.
+    /// </summary>
+    private IEnumerator BrandingShots()
+    {
+        var folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "branding"));
+        Directory.CreateDirectory(folder);
+        _screen = UiScreen.Settings;
+        yield return new WaitForSecondsRealtime(1f);
+
+        var origin = new Vector3(0f, -160f, 0f);
+        var root = new GameObject("Branding").transform;
+        root.position = origin;
+        var spec = CarCatalog.Get(3);
+        var car = ProceduralCarFactory.CreateCar(root, spec, GameSettings.CarColors[0], GameSettings.TrimFor(0),
+            new CarLook { Paint = 0, Spoiler = 1, Stripes = true });
+        car.transform.localRotation = Quaternion.Euler(0f, 212f, 0f);
+
+        // The coin stands behind the car, its face turned up towards the key light so the gold catches it.
+        var coin = ProceduralCarFactory.CreateCoin(root, Vector3.zero);
+        var bounds = ObstacleMeshes.Coin.bounds.size;
+        var thickness = bounds.x < bounds.y && bounds.x < bounds.z ? Vector3.right : bounds.y < bounds.z ? Vector3.up : Vector3.forward;
+        var diameter = Mathf.Max(bounds.x, bounds.y, bounds.z);
+        coin.transform.localScale = Vector3.one * (0.15f / diameter);
+        coin.transform.localRotation = Quaternion.Euler(20f, 30f, 0f) * Quaternion.FromToRotation(thickness, Vector3.back);
+        coin.transform.localPosition = new Vector3(0.105f, 0.115f, 0.13f);
+        // The studio has no reflection cubemap, so the in-game metallic gold reads brown here:
+        // render it mostly diffuse, in the same three tones.
+        coin.GetComponent<MeshRenderer>().sharedMaterials = new[]
+        {
+            ProceduralCarFactory.GetMaterial(new Color(0.98f, 0.78f, 0.36f), 0.62f, 0.12f),
+            ProceduralCarFactory.GetMaterial(new Color(0.86f, 0.64f, 0.30f), 0.45f, 0.12f),
+            ProceduralCarFactory.GetMaterial(new Color(0.52f, 0.37f, 0.15f), 0.35f, 0.1f)
+        };
+
+        var texture = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+        var cameraObject = new GameObject("Branding Camera");
+        var shot = cameraObject.AddComponent<Camera>();
+        shot.targetTexture = texture;
+        shot.clearFlags = CameraClearFlags.SolidColor;
+        shot.backgroundColor = new Color(0f, 0f, 0f, 0f);
+        shot.nearClipPlane = 0.05f;
+        shot.farClipPlane = 5f;
+        shot.fieldOfView = 30f;
+        shot.enabled = false;
+        cameraObject.transform.position = origin + new Vector3(0f, 0.16f, -0.62f);
+        cameraObject.transform.LookAt(origin + new Vector3(0.01f, 0.07f, 0.04f));
+        yield return null;
+        GaragePreview.StudioRender(shot);
+
+        var previous = RenderTexture.active;
+        RenderTexture.active = texture;
+        var image = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
+        image.ReadPixels(new Rect(0f, 0f, texture.width, texture.height), 0, 0);
+        image.Apply();
+        RenderTexture.active = previous;
+        File.WriteAllBytes(Path.Combine(folder, "icon-hero.png"), image.EncodeToPNG());
+        Object.Destroy(image);
+        texture.Release();
+        Object.Destroy(cameraObject);
+        Object.Destroy(root.gameObject);
+        Debug.Log("BRANDING_DONE " + folder);
+    }
+
+    /// <summary>
+    /// The AR tracks as a phone would see them (-artrack), saved to artrack/ next to the exe: each
+    /// layout laid on a plain wooden floor far below the play area, with the grid of cars, seen from
+    /// standing height and from low behind the cars.
+    /// </summary>
+    private IEnumerator ArTrackShots()
+    {
+        var folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "artrack"));
+        Directory.CreateDirectory(folder);
+        _screen = UiScreen.Settings;
+        yield return new WaitForSecondsRealtime(1f);
+        var texture = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+        var cameraObject = new GameObject("AR Track Camera");
+        var shot = cameraObject.AddComponent<Camera>();
+        shot.targetTexture = texture;
+        shot.clearFlags = CameraClearFlags.SolidColor;
+        shot.backgroundColor = new Color(0.12f, 0.13f, 0.14f, 1f);
+        shot.nearClipPlane = 0.02f;
+        shot.farClipPlane = 30f;
+        shot.enabled = false;
+        var origin = new Vector3(0f, -120f, 0f);
+        foreach (var layout in new[] { TrackLayout.Stadium, TrackLayout.Hairpin, TrackLayout.GrandPrix })
+        {
+            var root = new GameObject("AR Track Preview").transform;
+            root.position = origin;
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            floor.transform.SetParent(root, false);
+            floor.transform.localScale = Vector3.one * 1.4f;
+            floor.GetComponent<Renderer>().sharedMaterial = ProceduralCarFactory.GetMaterial(new Color(0.55f, 0.43f, 0.31f), 0.35f);
+            var track = RaceTrack.Get(layout, TrackSize.L);
+            track.CreateVisual(root);
+            for (var slot = 0; slot < 4; slot++)
+            {
+                var spec = CarCatalog.Get(new[] { 0, 3, 4, 6 }[slot]);
+                var car = ProceduralCarFactory.CreateCar(root, spec, GameSettings.CarColors[spec.DefaultColor], GameSettings.TrimFor(spec.DefaultColor), CarLook.Stock(spec.DefaultColor));
+                var at = track.GridPosition(slot);
+                car.transform.localPosition = new Vector3(at.x, 0f, at.y);
+                car.transform.localRotation = Quaternion.Euler(0f, track.StartHeading, 0f);
+                car.transform.localScale = Vector3.one * CarCatalog.GameScale;
+            }
+
+            var start = track.CenterLine[0];
+            var heading = Quaternion.Euler(0f, track.StartHeading, 0f);
+            var views = new[]
+            {
+                ("stand", origin + new Vector3(0f, 1.45f, -2.4f), origin, 50f),
+                ("low", origin + new Vector3(start.x, 0f, start.y) + heading * new Vector3(0.05f, 0.16f, -0.75f), origin + new Vector3(start.x, 0.02f, start.y) + heading * new Vector3(0f, 0f, 0.6f), 55f)
+            };
+            foreach (var (name, eye, target, fov) in views)
+            {
+                cameraObject.transform.position = eye;
+                cameraObject.transform.LookAt(target);
+                shot.fieldOfView = fov;
+                shot.Render();
+                SavePreview(texture, Path.Combine(folder, layout + "-" + name + ".png"));
+                yield return null;
+            }
+
+            root.gameObject.SetActive(false);
+            Object.Destroy(root.gameObject);
+            yield return null;
+        }
+
+        texture.Release();
+        Debug.Log("ARTRACK_DONE " + folder);
     }
 
     /// <summary>
