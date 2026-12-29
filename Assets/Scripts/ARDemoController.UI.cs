@@ -574,7 +574,7 @@ public sealed partial class ARDemoController
         var perRow = (colors + 1) / 2;
         var gap = U(6f);
         // The two racers carry their own wings, so they get no WING row.
-        var wing = !KenneyCarModel.HasOwnWing(body);
+        var wing = !RealCarModel.HasOwnWing(body);
         var rows = wing ? 4 : 3;
         var swatch = Mathf.Min(U(32f), (width - gap * (perRow - 1)) / perRow, (room - rows * U(32f)) / 2f - gap);
         for (var i = 0; i < colors; i++)
@@ -1184,10 +1184,13 @@ public sealed partial class ARDemoController
         var columns = Landscape ? 2 : 1;
         var rows = columns == 2 ? 7 : 13;
         // Panel fits its rows; rows shrink only when the screen is too short.
-        var row = Mathf.Min(U(44f), (area.height - U(72f)) / rows - U(6f));
-        var panel = CenterPanel(area, Landscape ? U(820f) : U(520f), Mathf.Min(area.height, U(72f) + rows * (row + U(6f))));
+        // The last line credits the car models (CC BY 4.0 asks for it).
+        var credits = U(18f);
+        var row = Mathf.Min(U(44f), (area.height - U(72f) - credits) / rows - U(6f));
+        var panel = CenterPanel(area, Landscape ? U(820f) : U(520f), Mathf.Min(area.height, U(72f) + credits + rows * (row + U(6f))));
         _ui.Panel(panel);
         var inner = Inset(panel, U(16f));
+        _ui.TextFit(new Rect(inner.x, inner.yMax - credits, inner.width, credits), CarCredits, 10, TextAnchor.MiddleLeft, UiKit.TextDim);
         _ui.Text(new Rect(inner.x, inner.y, inner.width, U(28f)), "SETTINGS", 20, TextAnchor.MiddleLeft, Color.white, true);
         if (_ui.Button(new Rect(inner.xMax - U(110f), inner.y - U(4f), U(110f), U(36f)), "DONE", UiKit.Look.Primary))
         {
@@ -1251,6 +1254,8 @@ public sealed partial class ARDemoController
             GameSettings.ApplyFrameRate();
         }
     }
+
+    private const string CarCredits = "Car models: Zuujis (CC0); rally-raid and Le Mans cars by drcollect, CC BY 4.0, modified";
 
     /// <summary>Privacy policy link and, where consent law applies, the ad consent choice.</summary>
     private void PrivacyRow(float x, ref float y, float width, float row)

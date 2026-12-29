@@ -42,6 +42,13 @@ public sealed partial class ARDemoController
             yield break;
         }
 
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cars") >= 0)
+        {
+            yield return CarSheet();
+            Application.Quit();
+            yield break;
+        }
+
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-storeart") >= 0)
         {
             yield return StoreArtShots();
@@ -375,6 +382,56 @@ public sealed partial class ARDemoController
     private void ClosePauseIfOpen()
     {
         if (_screen == UiScreen.Pause) ClosePause();
+    }
+
+    /// <summary>
+    /// Every car on the garage turntable (-cars), saved to cars/ next to the exe: stock (own wheels,
+    /// stock spoiler) from one side, then with the GT wing, another rim and stripes from the other.
+    /// </summary>
+    private IEnumerator CarSheet()
+    {
+        var folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "cars"));
+        Directory.CreateDirectory(folder);
+        // The game's own turntable (a second one would stand in the same spot); a screen that
+        // does not draw it, so the menu does not swap the car back.
+        _screen = UiScreen.Settings;
+        yield return new WaitForSecondsRealtime(1f);
+        if (_garage == null) _garage = new GaragePreview();
+        var preview = _garage;
+        for (var i = 0; i < CarCatalog.All.Length; i++)
+        {
+            var spec = CarCatalog.Get(i);
+            for (var variant = 0; variant < 2; variant++)
+            {
+                var look = new CarLook { Paint = spec.DefaultColor, Spoiler = variant == 0 ? 1 : 2, Rim = variant == 0 ? 0 : 1 + i % 3, Stripes = variant == 1 };
+                // Each call turns the turntable half way round, so the two shots show both sides.
+                preview.Show(i, look.Paint, PlayerProfile.PackBuild(default, look), new Vector2(720f, 450f), 0f, 180f);
+                SavePreview(preview.Texture as RenderTexture, Path.Combine(folder, "car" + i + "-" + spec.Id + "-" + variant + ".png"));
+                yield return null;
+            }
+        }
+
+        preview.Release();
+        Debug.Log("CARS_DONE " + folder);
+    }
+
+    /// <summary>Saves a transparent preview render over a dark studio grey.</summary>
+    private static void SavePreview(RenderTexture texture, string path)
+    {
+        if (texture == null) return;
+        var previous = RenderTexture.active;
+        RenderTexture.active = texture;
+        var image = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
+        image.ReadPixels(new Rect(0f, 0f, texture.width, texture.height), 0, 0);
+        RenderTexture.active = previous;
+        var pixels = image.GetPixels32();
+        var back = new Color32(30, 32, 36, 255);
+        for (var p = 0; p < pixels.Length; p++)
+            pixels[p] = Color32.Lerp(back, new Color32(pixels[p].r, pixels[p].g, pixels[p].b, 255), pixels[p].a / 255f);
+        image.SetPixels32(pixels);
+        image.Apply();
+        File.WriteAllBytes(path, image.EncodeToPNG());
+        Object.Destroy(image);
     }
 
     private IEnumerator Shot(string folder, string tag, string name)

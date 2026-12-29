@@ -59,7 +59,7 @@ All apps → Create app:
 
   FRIENDS AND GARAGE
   • Local multiplayer: up to 4 players on the same Wi-Fi or hotspot
-  • Go-kart, hot hatch, pickup, sports coupe, rally crossover, off-roader, future racer and formula racer
+  • Eight realistic cars: hot hatch, sports coupe, muscle car, supercar, rally-raid truck, grand tourer, GT racer and Le Mans prototype
   • Upgrade the engine, tyres and weight; pick paint, finish, rims, spoiler and stripes
 
   The game contains ads. The optional VIP pass removes ads and doubles the coins you earn.

@@ -27,13 +27,13 @@ public static class ProceduralCarFactory
             secondary ?? new Color(0.94f, 0.94f, 0.92f));
     }
 
-    /// <summary>Any car from the catalogue (Kenney Car Kit models, see KenneyCarModel).</summary>
+    /// <summary>Any car from the catalogue (realistic models, see RealCarModel).</summary>
     public static GameObject CreateCar(Transform parent, CarSpec spec, Color paint, Color trim) =>
-        KenneyCarModel.Create(parent, spec, paint, CarLook.Stock(0));
+        RealCarModel.Create(parent, spec, paint, CarLook.Stock(0));
 
     /// <summary>A catalogue car with its look (paint, finish, rims, wing, stripes).</summary>
     public static GameObject CreateCar(Transform parent, CarSpec spec, Color paint, Color trim, CarLook look) =>
-        KenneyCarModel.Create(parent, spec, paint, look);
+        RealCarModel.Create(parent, spec, paint, look);
 
     /// <summary>Footprint of an obstacle placed at a floor point with a heading.</summary>
     public static WorldObstacle Footprint(ObstacleKind kind, Vector2 position, float angle)

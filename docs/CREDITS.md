@@ -16,4 +16,10 @@ No attribution is required; they are listed here for reference.
 
 ## Car models (Assets/Resources/Cars)
 
-Kenney Car Kit by [Kenney](https://kenney.nl), CC0, converted with tools/KenneyCarConvert.
+Converted with tools/CarConvert (materials baked into vertex colours, door mirrors made smaller,
+spoilers split off, the two collect-cars models reduced to about 20,000 triangles).
+
+| Files | Source | Licence |
+|-------|--------|---------|
+| skipjack, quickstep, broadside, longnote, bluehour, windshift, rim-sport, rim-mesh, rim-deep, wing | "Zuujis cars and vehicles", created by Codex for Zuujis ([github.com/zuujis-cc0/free-game-assets](https://github.com/zuujis-cc0/free-game-assets)) | CC0 1.0, credit optional |
+| rallyraid, endurance | "Rally-Raid" and "Endurance" from Collect Cars by drcollect ([github.com/drcollect/collect-cars](https://github.com/drcollect/collect-cars)) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified; credited in the game's Settings screen |

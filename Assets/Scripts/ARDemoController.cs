@@ -682,7 +682,7 @@ public sealed partial class ARDemoController : MonoBehaviour
             // Vertical FOV: wide enough in portrait, not fish-eyed in landscape.
             _arCamera.fieldOfView = (landscape ? 54f : 76f) + 6f * Mathf.Clamp01(speed / 2.5f);
             var eyeAnchor = _player.Rig != null ? _player.Rig.Body : car;
-            var eyeLocal = KenneyCarModel.EyeInBody(_player.Spec.Body);
+            var eyeLocal = RealCarModel.EyeInBody(_player.Spec.Body);
             var eye = eyeAnchor.TransformPoint(eyeLocal);
             var look = eyeAnchor.rotation * Quaternion.Euler(4f, 0f, 0f);
             cameraTransform.position = eye;
@@ -705,7 +705,7 @@ public sealed partial class ARDemoController : MonoBehaviour
         _snapChaseCamera = false;
         var forward2 = CarCollision.Forward(_chaseHeading);
         var forward = _arena.TransformDirection(new Vector3(forward2.x, 0f, forward2.y));
-        // Bigger cars (vans, pickups) sit the camera a little further back and higher.
+        // Longer cars (the muscle car, the prototype) sit the camera a little further back and higher.
         var size = Mathf.Clamp(_player.Spec.HalfLength / 0.084f, 0.85f, 1.35f);
         var pace = Mathf.Clamp01(speed / 2.5f);
         var position = car.position - forward * ((0.40f + 0.04f * pace) * size) + up * (0.135f * size);
