@@ -12,7 +12,6 @@ public sealed partial class ARDemoController
     private UiKit _ui;
     private UiScreen _screen;
     private UiScreen _settingsReturn = UiScreen.Menu;
-    private Texture2D _logo;
     private bool _lobbyUseAR = true;
     private bool _leftHeld;
     private bool _rightHeld;
@@ -94,8 +93,8 @@ public sealed partial class ARDemoController
         if (PlayerProfile.Vip)
         {
             _ui.Panel(vipRect);
-            _ui.Icon(new Rect(vipRect.x + U(8f), vipRect.center.y - U(11f), U(22f), U(22f)), UiIcon.Trophy, UiKit.AccentColor);
-            _ui.TextFit(new Rect(vipRect.x + U(34f), vipRect.y, vipRect.width - U(40f), vipRect.height), "VIP x2", 14, TextAnchor.MiddleLeft, UiKit.AccentColor, true);
+            _ui.Icon(new Rect(vipRect.x + U(8f), vipRect.center.y - U(11f), U(22f), U(22f)), UiIcon.Trophy, UiKit.GoldColor);
+            _ui.TextFit(new Rect(vipRect.x + U(34f), vipRect.y, vipRect.width - U(40f), vipRect.height), "VIP x2", 14, TextAnchor.MiddleLeft, UiKit.GoldColor, true);
         }
         else if (_ui.Button(vipRect, "VIP", UiKit.Look.Accent, false, 14, UiIcon.Trophy))
         {
@@ -130,7 +129,7 @@ public sealed partial class ARDemoController
         }
 
         if (_garage != null && _garage.Texture != null) _ui.Image(hero, _garage.Texture);
-        _ui.Image(Inset(logoRect, U(4f)), _logo);
+        Wordmark(Inset(logoRect, U(4f)));
 
         // Races and battles are the game: two big tiles. Free drive, multiplayer, garage and
         // settings sit below. A switch picks the real room (AR) or a virtual one.
@@ -220,6 +219,54 @@ public sealed partial class ARDemoController
                     : "The ad is still loading. Try again in a moment.", true);
     }
 
+    /// <summary>
+    /// The game's logo, drawn as type: a small red "AR" plate with a line beside it, "COIN DRIVE" in
+    /// racing italics (DRIVE in red) and livery stripes under it. Everything leans forward together.
+    /// </summary>
+    private void Wordmark(Rect rect)
+    {
+        if (!_ui.Drawing) return;
+        var size = Mathf.RoundToInt(Mathf.Clamp(rect.height / U(1f) * 0.32f, 20f, 46f));
+        var first = "COIN ";
+        var second = "DRIVE";
+        // Shrink until the title fits the width.
+        float firstWidth, titleWidth;
+        while (true)
+        {
+            firstWidth = _ui.TextWidth(first, size, true);
+            titleWidth = firstWidth + _ui.TextWidth(second, size, true);
+            if (titleWidth <= rect.width - U(24f) || size <= 16) break;
+            size--;
+        }
+
+        var titleHeight = U(size * 1.12f);
+        var plateHeight = U(Mathf.Max(14f, size * 0.42f));
+        var stripeHeight = U(Mathf.Max(3f, size * 0.13f));
+        var block = plateHeight + U(4f) + titleHeight + U(2f) + stripeHeight;
+        var x = rect.center.x - titleWidth * 0.5f;
+        var y = rect.center.y - block * 0.5f;
+        _ui.BeginSkew(new Rect(x, y, titleWidth, block), 0.20f);
+
+        var plate = new Rect(x, y, plateHeight * 2.1f, plateHeight);
+        _ui.Fill(plate, UiKit.AccentColor);
+        var small = Mathf.Max(9, Mathf.RoundToInt(size * 0.30f));
+        _ui.TextFit(plate, "AR", small, TextAnchor.MiddleCenter, Color.white, true);
+        _ui.Fill(new Rect(plate.xMax + U(8f), plate.center.y - U(0.75f), titleWidth - plate.width - U(8f), U(1.5f)), new Color(1f, 1f, 1f, 0.35f));
+        y += plateHeight + U(4f);
+
+        _ui.Text(new Rect(x, y, firstWidth + U(4f), titleHeight), first, size, TextAnchor.MiddleLeft, Color.white, true, true);
+        _ui.Text(new Rect(x + firstWidth, y, titleWidth - firstWidth + U(4f), titleHeight), second, size, TextAnchor.MiddleLeft, UiKit.AccentColor, true, true);
+        y += titleHeight + U(2f);
+
+        // Livery stripes: a long red bar, then a white and a fading red one.
+        var bar = titleWidth * 0.64f;
+        _ui.Fill(new Rect(x, y, bar, stripeHeight), UiKit.AccentColor);
+        _ui.Fill(new Rect(x + bar + U(6f), y, titleWidth * 0.16f, stripeHeight), new Color(1f, 1f, 1f, 0.9f));
+        _ui.Fill(new Rect(x + bar + U(12f) + titleWidth * 0.16f, y, titleWidth * 0.2f - U(12f), stripeHeight),
+            new Color(UiKit.AccentColor.r, UiKit.AccentColor.g, UiKit.AccentColor.b, 0.45f));
+        _ui.EndSkew();
+    }
+
     /// <summary>The VIP pass offer, plus restoring purchases on a new phone.</summary>
     private void VipPanel(Rect area)
     {
@@ -227,13 +274,13 @@ public sealed partial class ARDemoController
         _ui.Panel(panel);
         var inner = Inset(panel, U(18f));
         var y = inner.y;
-        _ui.Icon(new Rect(inner.center.x - U(24f), y, U(48f), U(48f)), UiIcon.Trophy, UiKit.AccentColor);
+        _ui.Icon(new Rect(inner.center.x - U(24f), y, U(48f), U(48f)), UiIcon.Trophy, UiKit.GoldColor);
         y += U(54f);
         _ui.Text(new Rect(inner.x, y, inner.width, U(32f)), "VIP PASS", 24, TextAnchor.MiddleCenter, Color.white, true);
         y += U(40f);
         foreach (var line in new[] { "Double coins from every race, battle and pickup", "No ads, ever", "One-time purchase, yours for good" })
         {
-            _ui.Icon(new Rect(inner.x, y + U(4f), U(18f), U(18f)), UiIcon.Coin, UiKit.AccentColor);
+            _ui.Icon(new Rect(inner.x, y + U(4f), U(18f), U(18f)), UiIcon.Coin, UiKit.GoldColor);
             _ui.Text(new Rect(inner.x + U(26f), y, inner.width - U(26f), U(26f)), line, 14, TextAnchor.MiddleLeft, Color.white);
             y += U(30f);
         }
@@ -243,7 +290,7 @@ public sealed partial class ARDemoController
 
         var buttonY = inner.yMax - U(100f);
         if (PlayerProfile.Vip)
-            _ui.Text(new Rect(inner.x, buttonY, inner.width, U(46f)), "You are VIP. Thank you!", 16, TextAnchor.MiddleCenter, UiKit.AccentColor, true);
+            _ui.Text(new Rect(inner.x, buttonY, inner.width, U(46f)), "You are VIP. Thank you!", 16, TextAnchor.MiddleCenter, UiKit.GoldColor, true);
         else if (_ui.Button(new Rect(inner.x, buttonY, inner.width, U(46f)),
                      GameStore.Busy ? "PLEASE WAIT..." : "GET VIP  " + GameStore.Price(GameStore.VipProduct), UiKit.Look.Primary, false, 17, UiIcon.Trophy))
             GameStore.Buy(GameStore.VipProduct);
@@ -305,7 +352,7 @@ public sealed partial class ARDemoController
     private void CoinChip(Rect rect)
     {
         _ui.Panel(rect);
-        _ui.Icon(new Rect(rect.x + U(8f), rect.center.y - U(11f), U(22f), U(22f)), UiIcon.Coin, UiKit.AccentColor);
+        _ui.Icon(new Rect(rect.x + U(8f), rect.center.y - U(11f), U(22f), U(22f)), UiIcon.Coin, UiKit.GoldColor);
         _ui.TextFit(new Rect(rect.x + U(34f), rect.y, rect.width - U(40f), rect.height), PlayerProfile.Coins.ToString("N0"), 15, TextAnchor.MiddleLeft, Color.white, true);
     }
 
@@ -456,7 +503,7 @@ public sealed partial class ARDemoController
         _ui.Text(new Rect(x, y, labelWidth, row), "Condition", 13, TextAnchor.MiddleLeft, Color.white);
         var bar = new Rect(x + labelWidth, y + row * 0.5f - U(4f), width - labelWidth - buttonWidth - U(56f), U(8f));
         _ui.Fill(bar, new Color(1f, 1f, 1f, 0.14f));
-        var tint = condition > 70 ? new Color(0.45f, 1f, 0.5f) : condition > 40 ? UiKit.AccentColor : new Color(1f, 0.35f, 0.3f);
+        var tint = condition > 70 ? new Color(0.45f, 1f, 0.5f) : condition > 40 ? UiKit.WarnColor : new Color(1f, 0.35f, 0.3f);
         _ui.Fill(new Rect(bar.x, bar.y, bar.width * condition / 100f, bar.height), tint);
         _ui.Text(new Rect(bar.xMax + U(6f), y, U(46f), row), condition + "%", 12, TextAnchor.MiddleLeft, tint, true);
 
@@ -640,7 +687,7 @@ public sealed partial class ARDemoController
             sizeNote = "XL needs a big room (about 4.6 x 4.6 m).";
         if (sizeNote != null)
         {
-            _ui.TextFit(new Rect(list.x, y - U(6f), list.width, U(16f)), sizeNote, 11, TextAnchor.MiddleLeft, UiKit.AccentColor);
+            _ui.TextFit(new Rect(list.x, y - U(6f), list.width, U(16f)), sizeNote, 11, TextAnchor.MiddleLeft, UiKit.WarnColor);
             y += U(14f);
         }
         _ui.Text(new Rect(list.x, y, U(90f), U(36f)), "Battle", 13, TextAnchor.MiddleLeft, Color.white);
@@ -665,6 +712,52 @@ public sealed partial class ARDemoController
 
         _ui.Text(new Rect(map.x, map.yMax - U(26f), map.width, U(22f)),
             "Needs about " + (extent * 2f).ToString("0.0") + " x " + (extent * 2f).ToString("0.0") + " m of floor", 12, TextAnchor.MiddleCenter, UiKit.TextDim);
+    }
+
+    /// <summary>
+    /// A circuit's outline fitted into <paramref name="box"/>, like a TV graphic: a dark casing under
+    /// a white line, the start/finish as a short bar in the circuit's colour. Drawn as small squares.
+    /// </summary>
+    private void CircuitMap(Rect box, RaceTrack track, Color tint)
+    {
+        if (!_ui.Drawing) return;
+        var line = track.CenterLine;
+        if (line.Count < 2) return;
+        var min = line[0];
+        var max = line[0];
+        foreach (var p in line)
+        {
+            min = Vector2.Min(min, p);
+            max = Vector2.Max(max, p);
+        }
+
+        var span = max - min;
+        var scale = Mathf.Min(box.width / Mathf.Max(0.01f, span.x), box.height / Mathf.Max(0.01f, span.y));
+        var centre = (min + max) * 0.5f;
+        var step = Mathf.Max(1, line.Count / 320);
+        var casing = U(4.5f);
+        var dot = U(2.5f);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var size = pass == 0 ? casing : dot;
+            var color = pass == 0 ? new Color(0f, 0f, 0f, 0.55f) : new Color(0.95f, 0.96f, 0.97f, 0.95f);
+            for (var i = 0; i < line.Count; i += step)
+            {
+                var p = (line[i] - centre) * scale;
+                _ui.Fill(new Rect(box.center.x + p.x - size * 0.5f, box.center.y - p.y - size * 0.5f, size, size), color);
+            }
+        }
+
+        // Start/finish: a bar across the track at the first sample.
+        var start = (line[0] - centre) * scale;
+        var along = (line[Mathf.Min(line.Count - 1, 2)] - line[0]).normalized;
+        var bar = U(10f);
+        var across = new Vector2(-along.y, along.x);
+        for (var k = -3; k <= 3; k++)
+        {
+            var q = start + across * (bar * k / 6f);
+            _ui.Fill(new Rect(box.center.x + q.x - U(1.75f), box.center.y - q.y - U(1.75f), U(3.5f), U(3.5f)), tint);
+        }
     }
 
     private void StatBar(float x, ref float y, float width, float row, string label, int rating, int baseRating = -1)
@@ -815,7 +908,7 @@ public sealed partial class ARDemoController
     private static readonly UiIcon[] ModeIcons = { UiIcon.Coin, UiIcon.Flag, UiIcon.Trophy };
     private static readonly Color[] ModeTints =
     {
-        new Color(0.13f, 0.52f, 0.46f), new Color(0.90f, 0.42f, 0.08f), new Color(0.68f, 0.17f, 0.30f)
+        new Color(0.22f, 0.70f, 0.80f), new Color(0.93f, 0.17f, 0.14f), new Color(0.98f, 0.68f, 0.16f)
     };
 
     private const string LastModeKey = "ARCoinDrive.LastMode";
@@ -850,7 +943,7 @@ public sealed partial class ARDemoController
 
     private static readonly Color[] LocationTints =
     {
-        new Color(0.18f, 0.36f, 0.24f), new Color(0.58f, 0.30f, 0.18f), new Color(0.16f, 0.36f, 0.52f)
+        new Color(0.36f, 0.72f, 0.38f), new Color(0.92f, 0.56f, 0.26f), new Color(0.28f, 0.62f, 0.92f)
     };
 
     private static readonly UiIcon[] LocationIcons = { UiIcon.Flag, UiIcon.Flag, UiIcon.Flag };
@@ -887,7 +980,8 @@ public sealed partial class ARDemoController
         {
             var card = PickerCard(area, i, count);
             var last = (int)GameSettings.Location == i ? "LAST PLAYED" : null;
-            if (!ChoiceCard(card, LocationTints[i], LocationIcons[i], CircuitVenue.Names[i], CircuitBlurb(i), last))
+            if (!ChoiceCard(card, LocationTints[i], LocationIcons[i], CircuitVenue.Names[i], CircuitBlurb(i), last,
+                    RaceTrack.Get(CircuitVenue.CircuitOf((GameLocation)i), TrackSize.XL)))
                 continue;
             GameSettings.Location = (GameLocation)i;
             GameSettings.Save();
@@ -1007,7 +1101,7 @@ public sealed partial class ARDemoController
     /// Big tappable card for the pickers: a tinted tile with the icon, the title, a short description
     /// and a play arrow. Wide cards put the tile on the left, tall cards on top.
     /// </summary>
-    private bool ChoiceCard(Rect card, Color tint, UiIcon icon, string title, string blurb, string badge)
+    private bool ChoiceCard(Rect card, Color tint, UiIcon icon, string title, string blurb, string badge, RaceTrack map = null)
     {
         var tapped = _ui.Button(card, null, UiKit.Look.Normal, false);
         var pad = U(10f);
@@ -1027,10 +1121,22 @@ public sealed partial class ARDemoController
             text = new Rect(card.x + U(16f), tile.yMax + U(10f), card.width - U(32f) - U(40f), card.yMax - tile.yMax - U(20f));
         }
 
-        // Tile: colour with a soft top-to-bottom shade, the icon in the middle.
-        _ui.ShadedFill(tile, tint);
-        var iconSize = Mathf.Min(tile.height * 0.5f, tile.width * 0.5f, U(64f));
-        _ui.Icon(new Rect(tile.center.x - iconSize * 0.5f, tile.center.y - iconSize * 0.5f, iconSize, iconSize), icon, Color.white);
+        // Tile: a dark plate with a coloured stripe and livery flashes; the circuit's outline or the
+        // icon in the middle.
+        _ui.ShadedFill(tile, new Color(0.045f, 0.05f, 0.055f, 0.96f));
+        _ui.Fill(new Rect(tile.x, tile.y + U(4f), U(4f), tile.height - U(8f)), tint);
+        var flash = Mathf.Min(tile.height * 0.3f, U(36f));
+        _ui.Slant(new Rect(tile.xMax - flash * 1.5f, tile.y, flash * 0.5f, flash), new Color(tint.r, tint.g, tint.b, 0.8f));
+        _ui.Slant(new Rect(tile.xMax - flash * 0.85f, tile.y, flash * 0.5f, flash), new Color(tint.r, tint.g, tint.b, 0.4f));
+        if (map != null)
+        {
+            CircuitMap(Inset(tile, Mathf.Min(tile.height, tile.width) * 0.12f), map, tint);
+        }
+        else
+        {
+            var iconSize = Mathf.Min(tile.height * 0.5f, tile.width * 0.5f, U(64f));
+            _ui.Icon(new Rect(tile.center.x - iconSize * 0.5f, tile.center.y - iconSize * 0.5f, iconSize, iconSize), icon, tint);
+        }
 
         // Text block, vertically centred on wide cards.
         var blurbHeight = _ui.TextHeight(blurb, 12, text.width);
@@ -1740,7 +1846,7 @@ public sealed partial class ARDemoController
         if (_roundEarned > 0)
         {
             var earned = new Rect(inner.center.x - U(110f), y + U(2f), U(220f), U(24f));
-            _ui.Icon(new Rect(earned.x, earned.y, U(22f), U(22f)), UiIcon.Coin, UiKit.AccentColor);
+            _ui.Icon(new Rect(earned.x, earned.y, U(22f), U(22f)), UiIcon.Coin, UiKit.GoldColor);
             _ui.Text(new Rect(earned.x + U(28f), earned.y, earned.width - U(28f), earned.height),
                 "+" + (_roundEarned + _adBonus) + " coins" + (PlayerProfile.Vip ? " (VIP x2)" : "") + "  •  total " + PlayerProfile.Coins.ToString("N0"), 13, TextAnchor.MiddleLeft, Color.white, true);
         }
@@ -1757,7 +1863,7 @@ public sealed partial class ARDemoController
         var half = (inner.width - U(10f)) * 0.5f;
         var adRect = new Rect(inner.x, buttonY - U(54f), inner.width, U(46f));
         if (_adBonus > 0)
-            _ui.Text(adRect, "Ad bonus: +" + _adBonus + " coins. Thanks for watching!", 14, TextAnchor.MiddleCenter, UiKit.AccentColor, true);
+            _ui.Text(adRect, "Ad bonus: +" + _adBonus + " coins. Thanks for watching!", 14, TextAnchor.MiddleCenter, UiKit.GoldColor, true);
         else if (offerAd && _ui.Button(adRect, "WATCH AD:  +" + _roundEarned + " COINS", UiKit.Look.Accent, false, 15, UiIcon.Play))
         {
             var bonus = _roundEarned;

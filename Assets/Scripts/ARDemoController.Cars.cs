@@ -63,6 +63,8 @@ public sealed partial class ARDemoController
     private const float BoostSeconds = 1.6f;
     private const float BoostMultiplier = 1.35f;
     private const float CoinRespawnSeconds = 5f;
+    /// <summary>Height of a coin's centre over the road (game metres; about 1.2 m real on a circuit).</summary>
+    private const float CoinHeight = 0.048f;
     private const float CarContactDistance = 0.165f;
     private const float RaceFinishGrace = 15f;
 
@@ -354,7 +356,7 @@ public sealed partial class ARDemoController
 
     private void AddCoin(Vector2 point)
     {
-        var coin = ProceduralCarFactory.CreateCoin(_roundRoot, new Vector3(point.x, 0.06f, point.y));
+        var coin = ProceduralCarFactory.CreateCoin(_roundRoot, new Vector3(point.x, CoinHeight, point.y));
         _coins.Add(coin.transform);
         _coinRespawnAt.Add(0f);
     }
@@ -1234,9 +1236,10 @@ public sealed partial class ARDemoController
                 continue;
             }
 
-            coin.Rotate(0f, 100f * Time.deltaTime, 0f, Space.Self);
+            // A slow spin and a barely-there float: a token hanging over the racing line.
+            coin.Rotate(0f, 75f * Time.deltaTime, 0f, Space.Self);
             var basePosition = coin.localPosition;
-            basePosition.y = 0.06f + Mathf.Sin(Time.time * 3f + i) * 0.01f;
+            basePosition.y = CoinHeight + Mathf.Sin(Time.time * 2f + i) * 0.003f;
             coin.localPosition = basePosition;
 
             if (!simulate || _state != GameState.Racing) continue;

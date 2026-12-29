@@ -311,6 +311,15 @@ public sealed partial class ARDemoController
             LockCamera(new Vector3(grid.x, 0.07f, grid.y), new Vector3(ahead.x, 0.05f, ahead.y));
             _arCamera.fieldOfView = 60f;
             yield return Shot(folder, "grid", name);
+            // Close-up of the first coin over the road.
+            if (_coins.Count > 0 && _coins[0] != null)
+            {
+                var coin = _coins[0].localPosition;
+                LockCamera(coin + new Vector3(0.06f, 0.008f, -0.10f), coin);
+                _arCamera.fieldOfView = 38f;
+                yield return Shot(folder, "coin", name);
+            }
+
             CaptureCameraLocked = false;
 
             _view = ViewMode.Chase;

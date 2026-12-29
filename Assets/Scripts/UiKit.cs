@@ -5,7 +5,8 @@ using UnityEngine;
 /// Small immediate-mode UI for touch screens. The same layout code runs twice per frame:
 /// once from Update to handle input (taps, held fingers, slider drags; every finger is tracked
 /// separately so steering and throttle work with two thumbs) and once from OnGUI to draw.
-/// Draws rounded translucent panels and buttons with generated textures (no image assets).
+/// Motorsport look: graphite panels, flat buttons with small corners and hairline edges, racing-red
+/// accents and white type, all from generated textures (no image assets).
 /// </summary>
 public sealed class UiKit
 {
@@ -19,8 +20,13 @@ public sealed class UiKit
         public bool Began;
     }
 
-    public static readonly Color PanelColor = new Color(0.05f, 0.07f, 0.10f, 0.84f);
-    public static readonly Color AccentColor = new Color(1.00f, 0.56f, 0.10f);
+    public static readonly Color PanelColor = new Color(0.07f, 0.08f, 0.09f, 0.92f);
+    /// <summary>Racing red: selection, highlights, the player's own entries.</summary>
+    public static readonly Color AccentColor = new Color(0.93f, 0.17f, 0.14f);
+    /// <summary>Coin gold, for coin icons and amounts.</summary>
+    public static readonly Color GoldColor = new Color(0.90f, 0.74f, 0.38f);
+    /// <summary>Amber for warnings that are not errors (worn car, room size).</summary>
+    public static readonly Color WarnColor = new Color(1.00f, 0.72f, 0.25f);
     public static readonly Color TextDim = new Color(1f, 1f, 1f, 0.62f);
 
     private readonly List<Finger> _fingers = new List<Finger>();
@@ -33,8 +39,8 @@ public sealed class UiKit
     private GUIStyle _box;
     private GUIStyle _shadedBox;   // rounded, lighter at the top: buttons and panels
     private GUIStyle _ringBox;     // rounded outline
-    private GUIStyle _glossBox;    // glossy button face
     private Texture2D _backdrop;
+    private Texture2D _slant;
     private readonly Dictionary<int, GUIStyle> _labels = new Dictionary<int, GUIStyle>();
     private Font _font;
     private Font _fontBold;
@@ -238,36 +244,33 @@ public sealed class UiKit
         var pressed = IsPressed(rect);
         if (look != Look.Ghost)
         {
-            var face = DrawChunky(rect, Tint(look, selected, false), selected, pressed);
-            DrawContent(face, label, fontSize, icon);
+            DrawFlat(rect, Tint(look, selected, false), selected, pressed);
+            DrawContent(rect, label, fontSize, icon);
             return false;
         }
 
-        if (pressed) rect = Shrink(rect, 0.04f);
         DrawRounded(rect, Tint(look, selected, pressed));
-        DrawRing(rect, selected ? AccentColor : new Color(1f, 1f, 1f, 0.16f));
+        DrawRing(rect, selected ? AccentColor : new Color(1f, 1f, 1f, pressed ? 0.40f : 0.20f));
         DrawContent(rect, label, fontSize, icon);
         return false;
     }
 
     /// <summary>
-    /// Chunky game button body: shadow, a darker lip below the face, and the glossy face, which
-    /// sinks onto the lip while pressed. Returns the face rect for the content.
+    /// Flat button body, like a race broadcast graphic: a soft shadow, the face with a faint
+    /// top-to-bottom shade and a hairline edge. Pressed lightens the face; selected adds a red edge.
     /// </summary>
-    private Rect DrawChunky(Rect rect, Color tint, bool selected, bool pressed)
+    private void DrawFlat(Rect rect, Color tint, bool selected, bool pressed)
     {
-        var lip = Mathf.Round(Mathf.Min(U(4f), rect.height * 0.1f));
-        var face = new Rect(rect.x, rect.y + (pressed ? lip : 0f), rect.width, rect.height - lip);
-        DrawRounded(new Rect(rect.x, rect.y + lip + U(2f), rect.width, rect.height - lip), new Color(0f, 0f, 0f, 0.30f));
-        DrawRounded(new Rect(rect.x, rect.y + lip, rect.width, rect.height - lip), Darken(tint, 0.55f));
-        DrawGloss(face, pressed ? Color.Lerp(tint, Color.white, 0.12f) : tint);
-        DrawRing(face, selected ? new Color(1f, 0.80f, 0.45f, 0.9f) : new Color(1f, 1f, 1f, 0.16f));
-        return face;
+        DrawRounded(new Rect(rect.x, rect.y + U(2f), rect.width, rect.height), new Color(0f, 0f, 0f, 0.28f));
+        DrawShaded(rect, pressed ? Color.Lerp(tint, Color.white, 0.16f) : tint);
+        DrawRing(rect, selected ? AccentColor : new Color(1f, 1f, 1f, 0.13f));
+        if (selected) Fill(new Rect(rect.x + _roundedRadius, rect.yMax - U(3f), rect.width - _roundedRadius * 2f, U(3f)), AccentColor);
     }
 
     /// <summary>
-    /// Big coloured tile for the main choices: icon top-left, a large faded icon as a watermark,
-    /// a bold title and a short line under it.
+    /// Big tile for the main choices: a graphite plate with a coloured stripe down the left edge,
+    /// slanted coloured flashes in the top-right corner, the icon in the colour, a faint watermark,
+    /// and a bold white title with a short line under it.
     /// </summary>
     public bool Tile(Rect rect, Color tint, UiIcon icon, string title, string subtitle)
     {
@@ -278,31 +281,55 @@ public sealed class UiKit
             return true;
         }
 
-        var face = DrawChunky(rect, tint, false, IsPressed(rect));
-        var pad = U(12f);
-        var mark = face.height * 0.95f;
-        Icon(new Rect(face.xMax - mark * 0.78f, face.y + face.height * 0.08f, mark, mark), icon, new Color(1f, 1f, 1f, 0.13f));
-        var iconSize = Mathf.Min(face.height * 0.34f, U(40f));
-        Icon(new Rect(face.x + pad, face.y + pad, iconSize, iconSize), icon, Color.white);
+        var pressed = IsPressed(rect);
+        DrawFlat(rect, pressed ? new Color(0.20f, 0.21f, 0.23f, 0.96f) : new Color(0.12f, 0.13f, 0.15f, 0.95f), false, false);
+        var stripe = U(5f);
+        Fill(new Rect(rect.x, rect.y + _roundedRadius, stripe, rect.height - _roundedRadius * 2f), tint);
+        // Two slanted flashes, the classic livery stripe.
+        var flash = Mathf.Min(rect.height * 0.34f, U(46f));
+        Slant(new Rect(rect.xMax - flash * 1.55f, rect.y + U(1f), flash * 0.55f, flash), new Color(tint.r, tint.g, tint.b, 0.85f));
+        Slant(new Rect(rect.xMax - flash * 0.85f, rect.y + U(1f), flash * 0.55f, flash), new Color(tint.r, tint.g, tint.b, 0.45f));
+        var pad = U(14f);
+        var mark = rect.height * 0.9f;
+        Icon(new Rect(rect.xMax - mark * 0.72f, rect.y + rect.height * 0.22f, mark, mark), icon, new Color(1f, 1f, 1f, 0.05f));
+        var iconSize = Mathf.Min(rect.height * 0.28f, U(34f));
+        Icon(new Rect(rect.x + pad + stripe * 0.5f, rect.y + pad, iconSize, iconSize), icon, tint);
         var subtitleHeight = string.IsNullOrEmpty(subtitle) ? 0f : U(18f);
-        var titleRect = new Rect(face.x + pad, face.yMax - pad - subtitleHeight - U(30f), face.width - pad * 2f, U(30f));
+        var titleRect = new Rect(rect.x + pad + stripe * 0.5f, rect.yMax - pad - subtitleHeight - U(30f), rect.width - pad * 2f - stripe, U(30f));
         DrawLabel(titleRect, title, FitSize(title, 24, titleRect.width, true), TextAnchor.LowerLeft, Color.white, true, true);
         if (subtitleHeight > 0f)
             DrawLabel(new Rect(titleRect.x, titleRect.yMax, titleRect.width, subtitleHeight), subtitle, FitSize(subtitle, 12, titleRect.width, false),
-                TextAnchor.MiddleLeft, new Color(1f, 1f, 1f, 0.85f), false, true);
+                TextAnchor.MiddleLeft, TextDim, false, false);
         return false;
     }
 
-    private static Color Darken(Color c, float amount) => new Color(c.r * amount, c.g * amount, c.b * amount, Mathf.Max(c.a, 0.9f));
-
-    /// <summary>Button face: glossy upper half, deeper lower half.</summary>
-    private void DrawGloss(Rect rect, Color color)
+    /// <summary>A parallelogram leaning right (top edge shifted right), filling the rect: livery stripes, badges.</summary>
+    public void Slant(Rect rect, Color color)
     {
-        if (rect.height < _roundedRadius * 2f) { DrawRounded(rect, color); return; }
+        if (!Drawing) return;
+        if (_slant == null) _slant = SlantTexture(96, 48);
         var previous = GUI.color;
         GUI.color = A(color);
-        GUI.Box(rect, GUIContent.none, _glossBox);
+        GUI.DrawTexture(rect, _slant, ScaleMode.StretchToFill, true);
         GUI.color = previous;
+    }
+
+    private Matrix4x4 _beforeSkew;
+
+    /// <summary>Leans everything drawn until EndSkew to the right around the rect's centre (racing italics).</summary>
+    public void BeginSkew(Rect pivot, float amount)
+    {
+        if (!Drawing) return;
+        _beforeSkew = GUI.matrix;
+        var shear = Matrix4x4.identity;
+        shear.m01 = -amount;
+        GUI.matrix = _beforeSkew * Matrix4x4.Translate(pivot.center) * shear * Matrix4x4.Translate(-pivot.center);
+    }
+
+    public void EndSkew()
+    {
+        if (!Drawing) return;
+        GUI.matrix = _beforeSkew;
     }
 
     /// <summary>A control that is active while a finger rests on it (steering, throttle).</summary>
@@ -315,12 +342,16 @@ public sealed class UiKit
         var color = Tint(look, false, pressed);
         if (round)
         {
-            DrawCircle(new Rect(rect.x, rect.y + U(2.5f), rect.width, rect.height), new Color(0f, 0f, 0f, 0.3f));
+            DrawCircle(new Rect(rect.x, rect.y + U(2f), rect.width, rect.height), new Color(0f, 0f, 0f, 0.28f));
             DrawCircle(rect, color);
-            // Inner disc so the control reads on any background.
-            DrawCircle(Shrink(rect, 0.88f), new Color(1f, 1f, 1f, 0.07f));
+            // Faint inner disc so the control reads on any background.
+            DrawCircle(Shrink(rect, 0.86f), new Color(1f, 1f, 1f, pressed ? 0.10f : 0.05f));
         }
-        else DrawRounded(rect, color);
+        else
+        {
+            DrawRounded(rect, color);
+            DrawRing(rect, new Color(1f, 1f, 1f, pressed ? 0.40f : 0.16f));
+        }
         DrawContent(rect, label, fontSize, icon);
         return false;
     }
@@ -357,8 +388,8 @@ public sealed class UiKit
             var knobRadius = radius * 0.46f;
             var knobRect = new Rect(knob.x - knobRadius, knob.y - knobRadius, knobRadius * 2f, knobRadius * 2f);
             DrawCircle(new Rect(knobRect.x, knobRect.y + U(3f), knobRect.width, knobRect.height), new Color(0f, 0f, 0f, 0.35f));
-            DrawCircle(knobRect, active ? new Color(1.00f, 0.56f, 0.10f, 0.95f) : new Color(0.92f, 0.94f, 0.97f, 0.85f));
-            DrawCircle(Shrink(knobRect, 0.62f), new Color(1f, 1f, 1f, active ? 0.28f : 0.5f));
+            DrawCircle(knobRect, active ? new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.95f) : new Color(0.90f, 0.91f, 0.93f, 0.85f));
+            DrawCircle(Shrink(knobRect, 0.62f), active ? new Color(1f, 1f, 1f, 0.22f) : new Color(0.10f, 0.11f, 0.12f, 0.35f));
             return Vector2.zero;
         }
 
@@ -409,9 +440,9 @@ public sealed class UiKit
             return value;
         }
 
-        var track = new Rect(rect.x + U(10f), rect.center.y - U(3f), rect.width - U(20f), U(6f));
-        DrawRounded(track, new Color(1f, 1f, 1f, 0.18f), U(3f));
-        DrawRounded(new Rect(track.x, track.y, track.width * value, track.height), AccentColor, U(3f));
+        var track = new Rect(rect.x + U(10f), rect.center.y - U(2f), rect.width - U(20f), U(4f));
+        Fill(track, new Color(1f, 1f, 1f, 0.16f));
+        Fill(new Rect(track.x, track.y, track.width * value, track.height), AccentColor);
         var knob = U(22f);
         DrawCircle(new Rect(track.x + track.width * value - knob * 0.5f, track.center.y - knob * 0.5f, knob, knob), Color.white);
         return value;
@@ -440,7 +471,7 @@ public sealed class UiKit
             return true;
         }
 
-        if (selected) DrawCircle(new Rect(rect.x - U(3f), rect.y - U(3f), rect.width + U(6f), rect.height + U(6f)), AccentColor);
+        if (selected) DrawCircle(new Rect(rect.x - U(3f), rect.y - U(3f), rect.width + U(6f), rect.height + U(6f)), Color.white);
         DrawCircle(rect, color);
         return false;
     }
@@ -451,7 +482,7 @@ public sealed class UiKit
         if (!Drawing) return;
         DrawShadow(rect);
         DrawShaded(rect, color ?? PanelColor);
-        DrawRing(rect, new Color(1f, 1f, 1f, 0.07f));
+        DrawRing(rect, new Color(1f, 1f, 1f, 0.09f));
     }
 
     /// <summary>A rounded filled shape that, unlike Panel, does not swallow taps (decoration on buttons).</summary>
@@ -517,6 +548,15 @@ public sealed class UiKit
         return height;
     }
 
+    /// <summary>Width of one line of text at <paramref name="fontSize"/> dp (exact while drawing, estimated otherwise).</summary>
+    public float TextWidth(string text, int fontSize, bool bold = false)
+    {
+        if (string.IsNullOrEmpty(text)) return 0f;
+        var size = Mathf.RoundToInt(fontSize * Scale);
+        if (!Drawing) return text.Length * size * 0.6f;
+        return LabelStyle(size, TextAnchor.MiddleLeft, bold).CalcSize(new GUIContent(text)).x;
+    }
+
     /// <summary>Pixel font size at which <paramref name="text"/> fits on one line in <paramref name="width"/>.</summary>
     private int FitSize(string text, int fontSize, float width, bool bold)
     {
@@ -535,8 +575,8 @@ public sealed class UiKit
         GUI.color = new Color(1f, 1f, 1f, _alpha);
         if (shadow)
         {
-            GUI.contentColor = new Color(0f, 0f, 0f, color.a * 0.6f);
-            GUI.Label(new Rect(rect.x + U(1.5f), rect.y + U(1.5f), rect.width, rect.height), text, style);
+            GUI.contentColor = new Color(0f, 0f, 0f, color.a * 0.45f);
+            GUI.Label(new Rect(rect.x, rect.y + U(1f), rect.width, rect.height), text, style);
         }
 
         GUI.contentColor = color;
@@ -586,17 +626,17 @@ public sealed class UiKit
         Color color;
         switch (look)
         {
-            case Look.Primary: color = new Color(0.98f, 0.50f, 0.08f, 0.95f); break;
-            case Look.Accent: color = new Color(0.10f, 0.52f, 0.85f, 0.95f); break;
-            case Look.Danger: color = new Color(0.72f, 0.15f, 0.12f, 0.92f); break;
-            case Look.Ghost: color = new Color(1f, 1f, 1f, 0.08f); break;
-            case Look.Steer: color = new Color(0.10f, 0.13f, 0.17f, 0.62f); break;
-            case Look.Go: color = new Color(0.10f, 0.62f, 0.30f, 0.80f); break;
-            case Look.Brake: color = new Color(0.78f, 0.24f, 0.12f, 0.75f); break;
-            default: color = new Color(0.19f, 0.24f, 0.33f, 0.94f); break;
+            case Look.Primary: color = new Color(0.84f, 0.12f, 0.10f, 0.97f); break;
+            case Look.Accent: color = new Color(0.22f, 0.29f, 0.37f, 0.96f); break;
+            case Look.Danger: color = new Color(0.60f, 0.09f, 0.08f, 0.95f); break;
+            case Look.Ghost: color = new Color(1f, 1f, 1f, 0.05f); break;
+            case Look.Steer: color = new Color(0.07f, 0.08f, 0.09f, 0.60f); break;
+            case Look.Go: color = new Color(0.07f, 0.46f, 0.25f, 0.85f); break;
+            case Look.Brake: color = new Color(0.68f, 0.12f, 0.09f, 0.78f); break;
+            default: color = new Color(0.14f, 0.15f, 0.17f, 0.95f); break;
         }
 
-        if (selected && look == Look.Ghost) color = new Color(1f, 0.56f, 0.10f, 0.25f);
+        if (selected && look == Look.Ghost) color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.22f);
         if (pressed) color = Color.Lerp(color, Color.white, 0.35f);
         return color;
     }
@@ -671,13 +711,21 @@ public sealed class UiKit
     }
 
     /// <summary>
-    /// Full-screen backdrop for menu screens: deep navy-to-violet gradient, an orange glow top
-    /// right, a blue glow bottom left and faint diagonal speed lines.
+    /// Full-screen backdrop for menu screens: graphite with a soft studio light from above, darker
+    /// corners and a faint carbon-fibre weave. Made at half the screen's
+    /// resolution and aspect, so the weave is never stretched.
     /// </summary>
     public void Backdrop(Rect rect, float alpha = 1f)
     {
         if (!Drawing) return;
-        if (_backdrop == null) _backdrop = BackdropTexture(360, 640);
+        var width = Mathf.Clamp(Mathf.RoundToInt(rect.width * 0.5f), 64, 1400);
+        var height = Mathf.Clamp(Mathf.RoundToInt(rect.height * 0.5f), 64, 1400);
+        if (_backdrop == null || _backdrop.width != width || _backdrop.height != height)
+        {
+            if (_backdrop != null) Object.Destroy(_backdrop);
+            _backdrop = BackdropTexture(width, height);
+        }
+
         var previous = GUI.color;
         GUI.color = new Color(1f, 1f, 1f, alpha * _alpha);
         GUI.DrawTexture(rect, _backdrop, ScaleMode.StretchToFill, true);
@@ -701,7 +749,7 @@ public sealed class UiKit
 
     private void EnsureTextures()
     {
-        var radius = Mathf.Max(6, Mathf.RoundToInt(12f * Scale));
+        var radius = Mathf.Max(3, Mathf.RoundToInt(4f * Scale));
         if (_rounded == null || radius != _roundedRadius)
         {
             _roundedRadius = radius;
@@ -714,11 +762,6 @@ public sealed class UiKit
             _shadedBox = new GUIStyle
             {
                 normal = { background = ShadedTexture(radius) },
-                border = new RectOffset(radius, radius, radius, radius)
-            };
-            _glossBox = new GUIStyle
-            {
-                normal = { background = GlossTexture(radius) },
                 border = new RectOffset(radius, radius, radius, radius)
             };
             _ringBox = new GUIStyle
@@ -779,7 +822,7 @@ public sealed class UiKit
         return texture;
     }
 
-    /// <summary>9-sliced rounded box whose rows fade from full brightness at the top to 78% at the bottom.</summary>
+    /// <summary>9-sliced rounded box whose rows fade from full brightness at the top to 88% at the bottom.</summary>
     private static Texture2D ShadedTexture(int radius)
     {
         var width = radius * 2 + 2;
@@ -789,7 +832,7 @@ public sealed class UiKit
         for (var y = 0; y < height; y++)
         {
             // Texture rows run bottom-up; IMGUI draws row 0 at the bottom of the box.
-            var shade = Mathf.Lerp(0.78f, 1f, Mathf.SmoothStep(0f, 1f, y / (height - 1f)));
+            var shade = Mathf.Lerp(0.88f, 1f, Mathf.SmoothStep(0f, 1f, y / (height - 1f)));
             var value = (byte)(shade * 255f);
             for (var x = 0; x < width; x++)
             {
@@ -797,38 +840,6 @@ public sealed class UiKit
                 var cy = Mathf.Clamp(y + 0.5f, radius, height - radius);
                 var distance = new Vector2(x + 0.5f - cx, y + 0.5f - cy).magnitude;
                 var alpha = Mathf.Clamp01(radius - distance + 0.5f);
-                pixels[y * width + x] = new Color32(value, value, value, (byte)(alpha * 255f));
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        return texture;
-    }
-
-    /// <summary>Glossy button face: bright upper half with a soft step to a deeper lower half.</summary>
-    private static Texture2D GlossTexture(int radius)
-    {
-        var width = radius * 2 + 2;
-        const int height = 96;
-        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-        var pixels = new Color32[width * height];
-        for (var y = 0; y < height; y++)
-        {
-            // Rows run bottom-up: t = 1 at the top edge.
-            var t = y / (height - 1f);
-            var lower = Mathf.Lerp(0.74f, 0.86f, t / 0.5f);
-            var upper = Mathf.Lerp(0.95f, 1.08f, (t - 0.5f) / 0.5f);
-            var shade = Mathf.Lerp(lower, upper, Mathf.SmoothStep(0f, 1f, (t - 0.46f) / 0.08f));
-            for (var x = 0; x < width; x++)
-            {
-                var cx = Mathf.Clamp(x + 0.5f, radius, width - radius);
-                var cy = Mathf.Clamp(y + 0.5f, radius, height - radius);
-                var distance = new Vector2(x + 0.5f - cx, y + 0.5f - cy).magnitude;
-                var alpha = Mathf.Clamp01(radius - distance + 0.5f);
-                // A thin light line along the very top edge reads as a bevel.
-                var bevel = radius - distance < 2.5f && y > height - radius ? 0.12f : 0f;
-                var value = (byte)(Mathf.Clamp01(shade + bevel) * 255f);
                 pixels[y * width + x] = new Color32(value, value, value, (byte)(alpha * 255f));
             }
         }
@@ -867,10 +878,10 @@ public sealed class UiKit
     {
         var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
         var pixels = new Color32[width * height];
-        var top = new Color(0.08f, 0.09f, 0.19f);
-        var bottom = new Color(0.02f, 0.02f, 0.05f);
-        var orange = new Color(1.00f, 0.45f, 0.08f);
-        var blue = new Color(0.10f, 0.42f, 0.95f);
+        var top = new Color(0.090f, 0.095f, 0.105f);
+        var bottom = new Color(0.022f, 0.024f, 0.028f);
+        var aspect = width / (float)height;
+        const int cell = 3;
         for (var y = 0; y < height; y++)
         {
             var v = y / (height - 1f); // 0 bottom, 1 top
@@ -878,15 +889,45 @@ public sealed class UiKit
             {
                 var u = x / (width - 1f);
                 var color = Color.Lerp(bottom, top, Mathf.SmoothStep(0f, 1f, v));
-                var aspect = width / (float)height;
-                var glowA = Mathf.Exp(-new Vector2((u - 0.95f) * aspect, v - 0.98f).sqrMagnitude / 0.10f);
-                var glowB = Mathf.Exp(-new Vector2((u - 0.05f) * aspect, v - 0.05f).sqrMagnitude / 0.14f);
-                color += orange * (0.30f * glowA) + blue * (0.18f * glowB);
-                // Faint diagonal speed lines.
-                var stripe = Mathf.Repeat(x * 0.5f + y, 22f);
-                if (stripe < 1.4f) color += new Color(1f, 1f, 1f) * 0.018f;
+                // Soft studio light from above the screen, and darker corners.
+                var light = Mathf.Exp(-new Vector2((u - 0.5f) * aspect * 0.8f, (v - 1.08f) * 1.6f).sqrMagnitude / 0.30f);
+                color += new Color(0.80f, 0.84f, 0.90f) * (0.07f * light);
+                var edge = new Vector2(u - 0.5f, v - 0.5f).magnitude;
+                color *= 1f - 0.35f * Mathf.SmoothStep(0.35f, 0.85f, edge);
+                // Carbon-fibre twill: tows alternate direction in a diagonal step pattern; each tow is
+                // brighter along its middle.
+                var i = x / cell;
+                var j = y / cell;
+                var fx = (x % cell + 0.5f) / cell;
+                var fy = (y % cell + 0.5f) / cell;
+                var across = ((i + j) & 3) < 2;
+                var tow = Mathf.Sin(Mathf.PI * (across ? fy : fx));
+                color += new Color(1f, 1f, 1f) * ((across ? 0.010f : 0.004f) + 0.012f * tow) * (0.5f + 0.5f * light + 0.4f * v);
                 pixels[y * width + x] = new Color32((byte)(Mathf.Clamp01(color.r) * 255f), (byte)(Mathf.Clamp01(color.g) * 255f),
                     (byte)(Mathf.Clamp01(color.b) * 255f), 255);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    /// <summary>Parallelogram mask: each row is a band whose left and right edges move right going up.</summary>
+    private static Texture2D SlantTexture(int width, int height)
+    {
+        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        var pixels = new Color32[width * height];
+        var band = width * 0.5f;
+        for (var y = 0; y < height; y++)
+        {
+            // Rows run bottom-up: the bottom row starts at the left edge, the top row ends at the right.
+            var left = (y + 0.5f) / height * (width - band);
+            for (var x = 0; x < width; x++)
+            {
+                var px = x + 0.5f;
+                var alpha = Mathf.Clamp01(px - left + 0.5f) * Mathf.Clamp01(left + band - px + 0.5f);
+                pixels[y * width + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
             }
         }
 

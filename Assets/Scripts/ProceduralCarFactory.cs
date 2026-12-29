@@ -94,8 +94,10 @@ public static class ProceduralCarFactory
         root.AddComponent<MeshFilter>().sharedMesh = ObstacleMeshes.Coin;
         root.AddComponent<MeshRenderer>().sharedMaterials = new[]
         {
-            GetMaterial(new Color(1.00f, 0.74f, 0.22f), 0.82f, 1f),
-            GetMaterial(new Color(0.92f, 0.62f, 0.12f), 0.6f, 1f)
+            // Polished face, satin edge band, darker antique relief: real gold, not toy yellow.
+            GetMaterial(new Color(0.96f, 0.77f, 0.40f), 0.72f, 0.55f),
+            GetMaterial(new Color(0.80f, 0.62f, 0.32f), 0.50f, 0.55f),
+            GetMaterial(new Color(0.36f, 0.26f, 0.12f), 0.40f, 0.4f)
         };
         return root;
     }
@@ -227,19 +229,63 @@ internal static class ObstacleMeshes
         return b.Build("Barrier Block");
     }
 
+    /// <summary>
+    /// A minted racing token: a reeded-look edge band, a raised bevelled rim on both faces, a recessed
+    /// field and a chequered-flag relief inside a raised ring. Every flat face is its own lathe, so
+    /// the edges stay crisp. Sub-meshes: 0 polished face, 1 edge band, 2 darker antique relief.
+    /// </summary>
     private static Mesh BuildCoin()
     {
-        var b = new ProceduralCarModel.MeshBuilder(2);
+        var b = new ProceduralCarModel.MeshBuilder(3);
         // Faces along Z so the coin stands up and spins around Y.
         var standUp = Matrix4x4.Rotate(Quaternion.Euler(0f, 90f, 0f));
-        b.AddLathe(0, new[]
+        const float radius = 0.0375f;
+        const float band = 0.0030f;   // half thickness at the edge band
+        const float rimTop = 0.0040f; // half thickness on the rim
+        const float field = 0.0028f;  // half thickness of the recessed field
+        const float rimInner = 0.0318f;
+        const int segments = 64;
+
+        // Lathe faces point +X when the radius shrinks along the profile, -X when it grows, and
+        // outwards when the profile runs along +X.
+        b.AddLathe(1, new[] { new Vector2(-band, radius), new Vector2(band, radius) }, segments, standUp);
+        for (var side = -1; side <= 1; side += 2)
         {
-            new Vector2(-0.006f, 0.0001f), new Vector2(-0.006f, 0.034f), new Vector2(-0.0045f, 0.0375f),
-            new Vector2(0.0045f, 0.0375f), new Vector2(0.006f, 0.034f), new Vector2(0.006f, 0.0001f)
-        }, 32, standUp);
-        // Lathe faces point +X when the radius shrinks along the profile, -X when it grows.
-        b.AddLathe(1, new[] { new Vector2(0.0062f, 0.022f), new Vector2(0.0062f, 0.0001f) }, 32, standUp);
-        b.AddLathe(1, new[] { new Vector2(-0.0062f, 0.0001f), new Vector2(-0.0062f, 0.022f) }, 32, standUp);
+            var s = side;
+            Vector2 P(float x, float r) => new Vector2(x * s, r);
+
+            void Face(int submesh, Vector2 a, Vector2 c)
+            {
+                // Profiles are written for the front (+X); the back runs them in reverse.
+                if (s > 0) b.AddLathe(submesh, new[] { a, c }, segments, standUp);
+                else b.AddLathe(submesh, new[] { c, a }, segments, standUp);
+            }
+
+            Face(0, P(band, radius), P(rimTop, radius - 0.0010f));                // outer bevel
+            Face(0, P(rimTop, radius - 0.0010f), P(rimTop, rimInner + 0.0012f));  // rim top
+            Face(0, P(rimTop, rimInner + 0.0012f), P(field, rimInner));           // rim inner wall
+            Face(0, P(field, rimInner), P(field, 0.0001f));                       // field
+            // Raised ring around the emblem.
+            const float ringOuter = 0.0196f;
+            const float ringInner = 0.0176f;
+            const float ringTop = field + 0.0006f;
+            Face(0, P(field, ringOuter), P(ringTop, ringOuter));
+            Face(0, P(ringTop, ringOuter), P(ringTop, ringInner));
+            Face(0, P(ringTop, ringInner), P(field, ringInner));
+
+            // Chequered flag: 4 x 4 cells, the dark ones raised.
+            const float cell = 0.0054f;
+            for (var row = 0; row < 4; row++)
+            {
+                for (var column = 0; column < 4; column++)
+                {
+                    if ((row + column) % 2 != 0) continue;
+                    var centre = new Vector3(s * (field + 0.0004f), (row - 1.5f) * cell, (column - 1.5f) * cell);
+                    b.AddBox(2, centre, new Vector3(0.0008f, cell, cell), standUp);
+                }
+            }
+        }
+
         return b.Build("Coin");
     }
 }

@@ -99,7 +99,6 @@ public sealed partial class ARDemoController : MonoBehaviour
         GameSettings.ApplyFrameRate();
         Input.compensateSensors = true;
         _ui = new UiKit();
-        _logo = Resources.Load<Texture2D>("ARCoinDriveLogo");
         _arCamera = Camera.main;
         ARRigSetup.EnsureRig(_arCamera);
         _session = FindAnyObjectByType<ARSession>();

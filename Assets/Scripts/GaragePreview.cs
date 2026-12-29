@@ -26,15 +26,15 @@ public sealed class GaragePreview
         _root = new GameObject("Garage Preview");
         _root.transform.position = Origin;
 
-        // Glossy dark podium with a lighter rim.
+        // Studio turntable: a dark satin top with a brushed-steel rim.
         var podium = new GameObject("Podium");
         podium.transform.SetParent(_root.transform, false);
         podium.AddComponent<MeshFilter>().sharedMesh = PodiumMesh();
         var podiumRenderer = podium.AddComponent<MeshRenderer>();
         podiumRenderer.sharedMaterials = new[]
         {
-            ProceduralCarFactory.GetMaterial(new Color(0.08f, 0.09f, 0.11f), 0.8f, 0.2f),
-            ProceduralCarFactory.GetMaterial(new Color(1f, 0.56f, 0.10f), 0.6f, 0.3f)
+            ProceduralCarFactory.GetMaterial(new Color(0.11f, 0.115f, 0.12f), 0.55f, 0.1f),
+            ProceduralCarFactory.GetMaterial(new Color(0.60f, 0.61f, 0.63f), 0.6f, 0.85f)
         };
         podium.layer = Layer;
 
