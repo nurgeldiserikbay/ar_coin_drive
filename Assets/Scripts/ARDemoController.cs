@@ -48,6 +48,7 @@ public sealed partial class ARDemoController : MonoBehaviour
     private ViewMode _view = ViewMode.Chase;
     private int _tvSpot = -1;
     private float _chaseHeading;
+    private static RenderTexture _venueReflections;
     private bool OnCircuit => _virtualMode && RaceTrack.Shared.IsCircuit;
     private bool _snapChaseCamera;
 
@@ -150,6 +151,9 @@ public sealed partial class ARDemoController : MonoBehaviour
         // A full-screen ad also pauses the app; that must not open the pause menu.
         if (paused && _screen == UiScreen.Game && _arena != null && !IsOnline && !GameAds.Showing) OpenPause();
         if (paused) CommitWear(); // the app may be closed from the background
+        // A render texture can lose its contents while the app is in the background.
+        if (!paused && _virtualMode && _venue != null && _virtualTable != null && _venueReflections != null && !_venueReflections.IsCreated())
+            StartCoroutine(RenderVenueReflections(_virtualTable, _venue.Bounds, _venue.FarClip));
     }
 
     private void OnDestroy()
@@ -394,6 +398,47 @@ public sealed partial class ARDemoController : MonoBehaviour
         ConfigureShadows(_venue.ShadowDistance);
         SetAmbient(look.AmbientSky, look.AmbientEquator, look.AmbientGround);
         CircuitArt.ApplyOutdoor(look);
+        StartCoroutine(RenderVenueReflections(_virtualTable, _venue.Bounds, _venue.FarClip));
+    }
+
+    /// <summary>
+    /// Real reflections in the car paint and glass: the venue (sky, tree line, stands, track) rendered
+    /// once into a cubemap from above the middle of the circuit. The car shader switches from its
+    /// sky gradient to the cubemap when it is ready. A camera of our own rather than a reflection
+    /// probe: probes only reach renderers inside their box and fall back to a black sky otherwise.
+    /// </summary>
+    private System.Collections.IEnumerator RenderVenueReflections(Transform venue, Rect bounds, float farClip)
+    {
+        Shader.SetGlobalFloat("_EnvProbe", 0f);
+        yield return null; // the venue's first frame: everything in it has started
+        if (venue == null || venue != _virtualTable) yield break;
+        if (_venueReflections == null)
+        {
+            _venueReflections = new RenderTexture(128, 128, 16, RenderTextureFormat.ARGB32)
+            {
+                dimension = UnityEngine.Rendering.TextureDimension.Cube,
+                useMipMap = true,
+                autoGenerateMips = false,
+                name = "Venue Reflections"
+            };
+        }
+
+        var cameraObject = new GameObject("Venue Reflection Camera");
+        cameraObject.transform.position = venue.TransformPoint(new Vector3(bounds.center.x, 0.15f, bounds.center.y));
+        var reflectionCamera = cameraObject.AddComponent<Camera>();
+        reflectionCamera.enabled = false;
+        reflectionCamera.clearFlags = CameraClearFlags.Skybox;
+        reflectionCamera.nearClipPlane = 0.05f;
+        reflectionCamera.farClipPlane = farClip;
+        var shadows = QualitySettings.shadows;
+        QualitySettings.shadows = ShadowQuality.Disable;
+        var rendered = reflectionCamera.RenderToCubemap(_venueReflections, 63);
+        QualitySettings.shadows = shadows;
+        Destroy(cameraObject);
+        if (!rendered) yield break;
+        _venueReflections.GenerateMips();
+        Shader.SetGlobalTexture("_EnvCube", _venueReflections);
+        Shader.SetGlobalFloat("_EnvProbe", 1f);
     }
 
     private void EnterVirtualMode()
@@ -706,11 +751,13 @@ public sealed partial class ARDemoController : MonoBehaviour
         var forward2 = CarCollision.Forward(_chaseHeading);
         var forward = _arena.TransformDirection(new Vector3(forward2.x, 0f, forward2.y));
         // Longer cars (the muscle car, the prototype) sit the camera a little further back and higher.
+        // Close enough that the car fills about a sixth of a landscape screen: its lines, lamps and
+        // reflections read instead of a small coloured block.
         var size = Mathf.Clamp(_player.Spec.HalfLength / 0.084f, 0.85f, 1.35f);
         var pace = Mathf.Clamp01(speed / 2.5f);
-        var position = car.position - forward * ((0.40f + 0.04f * pace) * size) + up * (0.135f * size);
+        var position = car.position - forward * ((0.36f + 0.04f * pace) * size) + up * (0.125f * size);
         var lookTarget = car.position + forward * (0.34f * size) + up * (0.035f * size);
-        _arCamera.fieldOfView = (landscape ? 58f : 76f) + 8f * pace;
+        _arCamera.fieldOfView = (landscape ? 54f : 76f) + 8f * pace;
         cameraTransform.position = position;
         cameraTransform.rotation = Quaternion.LookRotation(lookTarget - position, up);
     }

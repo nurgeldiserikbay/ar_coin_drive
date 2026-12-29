@@ -105,6 +105,7 @@ internal static class Program
             if (budget > 0) Reduce(model, budget);
             Colour(model);
             if (mode == Mode.Car || mode == Mode.OwnWing) AddStripes(model);
+            Occlusion.Bake(model);
             Measure(model);
             Write(model, Path.Combine(args[1], name + ".bytes"));
             models[name] = model;
@@ -191,7 +192,8 @@ internal static class Program
                 };
                 if (material.Glass)
                 {
-                    material.Color = Vector3.Min(srgb, new Vector3(0.22f, 0.25f, 0.28f));
+                    // Real car glass looks nearly black (a dark cabin behind it); its reflections do the rest.
+                    material.Color = Vector3.Min(srgb, new Vector3(0.05f, 0.06f, 0.07f));
                     material.Gloss = 0.95f;
                     material.Metal = 0.1f;
                 }

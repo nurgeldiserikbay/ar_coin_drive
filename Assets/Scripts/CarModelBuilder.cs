@@ -158,9 +158,11 @@ public static class CarModelBuilder
         material.name = "Car Paint " + ColorUtility.ToHtmlStringRGB(paint);
         material.enableInstancing = true;
         material.SetColor("_PaintColor", paint);
-        // Finish: gloss clear coat, metallic flake, or flat matte.
-        material.SetFloat("_PaintGloss", finish == 2 ? 0.22f : finish == 1 ? 0.80f : 0.86f);
-        material.SetFloat("_PaintMetal", finish == 2 ? 0.02f : finish == 1 ? 0.85f : 0.35f);
+        // Finish: gloss = colour coat under a thick lacquer; metallic = flake base under the
+        // lacquer; matte = flat paint with no lacquer at all.
+        material.SetFloat("_PaintGloss", finish == 2 ? 0.22f : finish == 1 ? 0.62f : 0.55f);
+        material.SetFloat("_PaintMetal", finish == 2 ? 0.02f : finish == 1 ? 0.85f : 0.15f);
+        material.SetFloat("_PaintCoat", finish == 2 ? 0f : 1f);
         Paints[(paint, finish)] = material;
         return material;
     }

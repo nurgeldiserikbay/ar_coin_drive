@@ -231,7 +231,7 @@ public static class RealCarModel
                 var vertices = new Vector3[count];
                 var normals = new Vector3[count];
                 var colors = new Color32[count];
-                var surface = new Vector3[count];
+                var surface = new Vector4[count];
                 for (var i = 0; i < count; i++)
                 {
                     vertices[i] = ReadVector(reader);
@@ -240,8 +240,8 @@ public static class RealCarModel
                     var gloss = reader.ReadByte() / 255f;
                     var metal = reader.ReadByte() / 255f;
                     var glow = reader.ReadByte() / 255f;
-                    reader.ReadByte();
-                    surface[i] = new Vector3(gloss, metal, glow);
+                    var occlusion = reader.ReadByte() / 255f; // baked ambient occlusion, 0 = open
+                    surface[i] = new Vector4(gloss, metal, glow, occlusion);
                 }
 
                 var indexCount = reader.ReadInt32();

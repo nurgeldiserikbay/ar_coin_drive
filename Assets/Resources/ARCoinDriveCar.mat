@@ -25,8 +25,9 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _PaintGloss: 0.86
-    - _PaintMetal: 0.35
+    - _PaintCoat: 1
+    - _PaintGloss: 0.55
+    - _PaintMetal: 0.15
     m_Colors:
     - _PaintColor: {r: 0.8, g: 0.05, b: 0.05, a: 1}
   m_BuildTextureStacks: []

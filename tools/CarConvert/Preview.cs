@@ -98,7 +98,8 @@ internal static class Preview
                 if (part.Colors[i * 4 + 3] > 127) rgb *= paint;
                 var gloss = part.Surface[i * 4] / 255f;
                 var glow = part.Surface[i * 4 + 2] / 255f;
-                var diffuse = 0.36f + 0.64f * Math.Max(0f, Vector3.Dot(normal, light));
+                var ao = 1f - part.Surface[i * 4 + 3] / 255f;
+                var diffuse = 0.36f * ao + 0.64f * Math.Max(0f, Vector3.Dot(normal, light)) * (0.4f + 0.6f * ao);
                 var half = Vector3.Normalize(light - forward);
                 var spec = MathF.Pow(Math.Max(0f, Vector3.Dot(normal, half)), 8f + 60f * gloss) * gloss * 0.6f;
                 shade[i] = Vector3.Lerp(rgb * diffuse + new Vector3(spec), rgb * 1.4f, glow);

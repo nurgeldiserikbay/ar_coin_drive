@@ -73,6 +73,9 @@ public static class CircuitArt
     public static void ApplyIndoor()
     {
         SetEnvironment(new Color(1.05f, 1.03f, 0.98f), new Color(0.55f, 0.54f, 0.52f), new Color(0.22f, 0.20f, 0.19f));
+        // A room: a faint ceiling light panel in the reflections, no venue reflections.
+        Shader.SetGlobalFloat("_EnvStudio", 0.3f);
+        Shader.SetGlobalFloat("_EnvProbe", 0f);
         RenderSettings.fog = false;
         RenderSettings.skybox = null;
         Shader.SetGlobalTexture("_MacroTex", MacroNoise);
@@ -82,6 +85,9 @@ public static class CircuitArt
     public static void ApplyOutdoor(VenueLook look)
     {
         SetEnvironment(look.Zenith * 1.1f, look.Horizon, look.Ground);
+        // The sky gradient stands in until the venue's reflection cubemap has rendered (ARDemoController).
+        Shader.SetGlobalFloat("_EnvStudio", 0f);
+        Shader.SetGlobalFloat("_EnvProbe", 0f);
         Shader.SetGlobalTexture("_MacroTex", MacroNoise);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;

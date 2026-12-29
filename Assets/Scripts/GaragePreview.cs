@@ -65,7 +65,7 @@ public sealed class GaragePreview
         if (_texture == null || _texture.width != width || _texture.height != height)
         {
             if (_texture != null) _texture.Release();
-            _texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2, name = "Garage Preview" };
+            _texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "Garage Preview" };
             _camera.targetTexture = _texture;
         }
 
@@ -124,7 +124,23 @@ public sealed class GaragePreview
         studio.AddAmbientLight(new Color(0.62f, 0.62f, 0.66f));
         studio.AddDirectionalLight(Vector3.up, new Color(0.35f, 0.35f, 0.38f), 1f);
         RenderSettings.ambientProbe = studio;
+        // Studio reflections: a dark room with softboxes, never the circuit's reflection cubemap.
+        var sky = Shader.GetGlobalColor("_EnvSky");
+        var horizon = Shader.GetGlobalColor("_EnvHorizon");
+        var ground = Shader.GetGlobalColor("_EnvGround");
+        var probe = Shader.GetGlobalFloat("_EnvProbe");
+        var softboxes = Shader.GetGlobalFloat("_EnvStudio");
+        Shader.SetGlobalColor("_EnvSky", new Color(0.34f, 0.34f, 0.36f));
+        Shader.SetGlobalColor("_EnvHorizon", new Color(0.17f, 0.17f, 0.18f));
+        Shader.SetGlobalColor("_EnvGround", new Color(0.07f, 0.07f, 0.075f));
+        Shader.SetGlobalFloat("_EnvProbe", 0f);
+        Shader.SetGlobalFloat("_EnvStudio", 1f);
         camera.Render();
+        Shader.SetGlobalColor("_EnvSky", sky);
+        Shader.SetGlobalColor("_EnvHorizon", horizon);
+        Shader.SetGlobalColor("_EnvGround", ground);
+        Shader.SetGlobalFloat("_EnvProbe", probe);
+        Shader.SetGlobalFloat("_EnvStudio", softboxes);
         RenderSettings.ambientProbe = ambient;
         key.transform.rotation = rotation;
         key.intensity = intensity;
