@@ -43,9 +43,9 @@ All apps → Create app:
   Turn your floor into a race track! AR Coin Drive puts a tiny radio-controlled car in your room and lets you race it around a track that fits your floor.
 
   RACE
-  • 8 tracks in 3 sizes, from a small rug to a whole room
+  • 13 tracks in 4 sizes, from a small rug to a 25 m Marathon lap across a big room
   • Loop-the-loops and jump ramps: steer in the air to spin, land straight for coins
-  • Race up to 3 computer rivals over 5 laps, grab coins for a speed boost
+  • Race up to 3 computer rivals, grab coins for a speed boost
 
   BATTLE
   • Bumper battles in a shrinking ring
@@ -59,7 +59,7 @@ All apps → Create app:
 
   FRIENDS AND GARAGE
   • Local multiplayer: up to 4 players on the same Wi-Fi or hotspot
-  • Buggies, tuners, muscle cars, supercars, rally and off-road cars
+  • Go-kart, hot hatch, pickup, sports coupe, rally crossover, off-roader, future racer and formula racer
   • Upgrade the engine, tyres and weight; pick paint, finish, rims, spoiler and stripes
 
   The game contains ads. The optional VIP pass removes ads and doubles the coins you earn.

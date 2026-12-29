@@ -18,12 +18,14 @@ public static class LocationLayoutCheck
             var root = new GameObject("Check " + location).transform;
             var room = VirtualHouse.Build(root, location);
             var area = room.RoomRect(room.RoomAt(Vector2.zero));
+            // The game drops the house's XL tracks to L (its rooms are 5 m square), so only check what is driven.
+            var maxSize = location == GameLocation.House ? TrackSize.L : TrackSize.XL;
 
             foreach (TrackLayout layout in Enum.GetValues(typeof(TrackLayout)))
             {
                 foreach (TrackSize size in Enum.GetValues(typeof(TrackSize)))
                 {
-                    if (size < RaceTrack.MinSize(layout)) continue;
+                    if (size < RaceTrack.MinSize(layout) || size > maxSize) continue;
                     var track = RaceTrack.Get(layout, size);
                     var margin = track.RailOffset + RaceTrack.TubeRadius;
                     var hits = 0;
@@ -45,7 +47,7 @@ public static class LocationLayoutCheck
                     }
 
                     ok &= hits == 0;
-                    if (hits > 0 || size == TrackSize.L)
+                    if (hits > 0 || size == maxSize)
                         Debug.Log($"LAYOUT_CHECK {location} track {layout} {size}: {(hits == 0 ? "OK" : hits + " blocked samples" + example)}");
                 }
             }

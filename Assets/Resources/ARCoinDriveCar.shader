@@ -61,9 +61,10 @@ Shader "AR Coin Drive/Car"
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.ambient = max(half3(0, 0, 0), ShadeSH9(half4(o.normal, 1)));
-                // Paint mask in alpha: painted panels take the material colour and finish.
+                // Paint mask in alpha: painted panels take the material colour and finish; their vertex
+                // colour keeps only the light-to-dark shading of the panel (white = the full paint colour).
                 half paint = v.color.a;
-                o.color = fixed4(lerp(v.color.rgb, _PaintColor.rgb, paint), 1);
+                o.color = fixed4(lerp(v.color.rgb, _PaintColor.rgb * v.color.rgb, paint), 1);
                 o.surface = half3(lerp(v.surface.x, _PaintGloss, paint), lerp(v.surface.y, _PaintMetal, paint), v.surface.z);
                 TRANSFER_SHADOW(o);
                 return o;

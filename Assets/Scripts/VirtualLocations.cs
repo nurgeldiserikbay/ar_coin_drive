@@ -348,7 +348,7 @@ public static partial class VirtualHouse
         var raised = new GameObject("Lifted car").transform;
         raised.SetParent(parent, false);
         raised.localPosition = new Vector3(0f, 1.3f, 0f);
-        CarModelBuilder.CreateParked(raised, CarBody.Super, new Color(0.85f, 0.10f, 0.08f), r.Center, 90f, 1f);
+        KenneyCarModel.CreateParked(raised, "coupe", new Color(0.85f, 0.10f, 0.08f), r.Center, 0f, 4.2f, out _);
         r.Box(M.Black, 2.0f, -2.0f, 0f, 0f, 0.6f, 0.25f, 0.25f);
         r.Patch(M.Black, 0f, 0f, 0.8f, 0.6f, 0.002f);
     }
@@ -389,9 +389,8 @@ public static partial class VirtualHouse
 
     private static void ParkedMuscle(Room r, Transform parent)
     {
-        // A muscle car on the floor (tyres solid, drive under the body) and oil drums.
-        var contacts = CarModelBuilder.CreateParked(parent, CarBody.Muscle, new Color(0.08f, 0.08f, 0.09f), r.Center + new Vector2(-0.3f, 0.2f), 0f, 1f);
-        var tyre = CarModelBuilder.TyreWidthAt(CarBody.Muscle, 1f) * 0.6f;
+        // A van on the floor (tyres solid, drive under the body) and oil drums.
+        var contacts = KenneyCarModel.CreateParked(parent, "van", new Color(0.16f, 0.17f, 0.20f), r.Center + new Vector2(0f, 0.2f), 0f, 4.6f, out var tyre);
         foreach (var contact in contacts) r.Obstacles.Add(WorldObstacle.Circle(contact, tyre));
         foreach (var (x, z, m) in new[] { (-2.0f, -1.9f, M.Machine), (-1.4f, -2.0f, M.Orange), (-2.0f, -1.3f, M.ToyRed) })
             r.Cyl(m, x, z, 0f, 0.88f, 0.29f, 0.29f, true, 16);

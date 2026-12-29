@@ -664,7 +664,11 @@ public static class CarModelBuilder
 
     // ------------------------------------------------------------------ contact shadow
 
-    private static void CreateContactShadow(Transform parent, Shape shape)
+    private static void CreateContactShadow(Transform parent, Shape shape) =>
+        AddContactShadow(parent, new Vector3(1.15f, 1f, shape.Length * 0.62f) * CarCatalog.Scale, 0.0015f);
+
+    /// <summary>A soft dark patch on the floor under a car: half sizes and lift in the parent's units.</summary>
+    public static void AddContactShadow(Transform parent, Vector3 halfSize, float lift)
     {
         if (_shadowMaterial == null)
         {
@@ -690,8 +694,8 @@ public static class CarModelBuilder
 
         var shadow = new GameObject("Contact Shadow");
         shadow.transform.SetParent(parent, false);
-        shadow.transform.localPosition = Vector3.up * 0.0015f;
-        shadow.transform.localScale = new Vector3(1.15f, 1f, shape.Length * 0.62f) * CarCatalog.Scale;
+        shadow.transform.localPosition = Vector3.up * lift;
+        shadow.transform.localScale = halfSize;
         shadow.AddComponent<MeshFilter>().sharedMesh = _shadowMesh;
         var renderer = shadow.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = _shadowMaterial;

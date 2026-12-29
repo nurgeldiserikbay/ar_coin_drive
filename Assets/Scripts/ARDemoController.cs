@@ -432,6 +432,7 @@ public sealed partial class ARDemoController : MonoBehaviour
             if (GameSettings.Location != _location)
             {
                 BuildLocation(GameSettings.Location);
+                ApplyTrackChoice(); // the house may need a smaller track than the yard
                 StartRound();
             }
 
@@ -611,9 +612,15 @@ public sealed partial class ARDemoController : MonoBehaviour
         SetModeVisuals();
     }
 
+    /// <summary>
+    /// Largest track the floor takes. The virtual house's rooms are 5 m square, so its XL tracks drop to L;
+    /// the backyard, the workshop and a real room (the player checks the footprint) take every size.
+    /// </summary>
+    private TrackSize MaxTrackSize => _virtualMode && _location == GameLocation.House ? TrackSize.L : TrackSize.XL;
+
     private void LoadTrackChoice()
     {
-        RaceTrack.Select(GameSettings.Track, GameSettings.TrackSize);
+        RaceTrack.Select(GameSettings.Track, GameSettings.TrackSize, MaxTrackSize);
         _arenaShape = GameSettings.Arena;
         _arenaSize = GameSettings.ArenaSize;
     }
@@ -755,12 +762,12 @@ public sealed partial class ARDemoController : MonoBehaviour
 
         if (_view == ViewMode.Driver)
         {
-            // Driver's eye just above the windscreen, looking slightly down the road. The view
+            // Roof camera just above the car, looking slightly down the road. The view
             // follows the shell, so it leans with body roll and rocks after bumps.
             // Vertical FOV: wide enough in portrait, not fish-eyed in landscape.
             _arCamera.fieldOfView = Screen.width > Screen.height ? 58f : 80f;
             var eyeAnchor = _player.Rig != null ? _player.Rig.Body : car;
-            var eyeLocal = _player.Spec.Body == CarBody.Buggy ? new Vector3(0f, 0.18f, 0.15f) * ProceduralCarFactory.CarScale : CarModelBuilder.DriverEye(_player.Spec.Body) * _player.Spec.SizeFactor;
+            var eyeLocal = KenneyCarModel.EyeInBody(_player.Spec.Body);
             var eye = eyeAnchor.TransformPoint(eyeLocal);
             var look = eyeAnchor.rotation * Quaternion.Euler(5f, 0f, 0f);
             var eyeTransform = _arCamera.transform;

@@ -526,7 +526,9 @@ public sealed partial class ARDemoController
         var colors = GameSettings.CarColors.Length;
         var perRow = (colors + 1) / 2;
         var gap = U(6f);
-        var rows = body == CarBody.Buggy ? 0 : 4;
+        // The two racers carry their own wings, so they get no WING row.
+        var wing = !KenneyCarModel.HasOwnWing(body);
+        var rows = wing ? 4 : 3;
         var swatch = Mathf.Min(U(32f), (width - gap * (perRow - 1)) / perRow, (room - rows * U(32f)) / 2f - gap);
         for (var i = 0; i < colors; i++)
         {
@@ -535,16 +537,10 @@ public sealed partial class ARDemoController
         }
 
         y += (swatch + gap) * 2f + U(4f);
-        if (body == CarBody.Buggy)
-        {
-            _ui.Text(new Rect(x, y, width, U(36f)), "The RC buggy comes in any paint.\nRoad cars also take finishes, rims, wings and stripes.", 12, TextAnchor.UpperLeft, UiKit.TextDim);
-            return;
-        }
-
-        var row = Mathf.Clamp((room - (swatch + gap) * 2f - U(4f)) / 4f - U(4f), U(26f), U(36f));
+        var row = Mathf.Clamp((room - (swatch + gap) * 2f - U(4f)) / rows - U(4f), U(26f), U(36f));
         StyleRow(car, PlayerProfile.Option.Finish, "FINISH", CarLook.FinishNames, look.Finish, x, ref y, width, row);
         StyleRow(car, PlayerProfile.Option.Rim, "RIMS", CarLook.RimNames, look.Rim, x, ref y, width, row);
-        StyleRow(car, PlayerProfile.Option.Spoiler, "WING", CarLook.SpoilerNames, look.Spoiler, x, ref y, width, row);
+        if (wing) StyleRow(car, PlayerProfile.Option.Spoiler, "WING", CarLook.SpoilerNames, look.Spoiler, x, ref y, width, row);
         StyleRow(car, PlayerProfile.Option.Stripes, "STRIPES", new[] { "OFF", "ON" }, look.Stripes ? 1 : 0, x, ref y, width, row);
     }
 
@@ -576,7 +572,8 @@ public sealed partial class ARDemoController
     {
         "S " + (RaceTrack.SizeHalfExtent[0] * 2f).ToString("0.0") + " m",
         "M " + (RaceTrack.SizeHalfExtent[1] * 2f).ToString("0.0") + " m",
-        "L " + (RaceTrack.SizeHalfExtent[2] * 2f).ToString("0.0") + " m"
+        "L " + (RaceTrack.SizeHalfExtent[2] * 2f).ToString("0.0") + " m",
+        "XL " + (RaceTrack.SizeHalfExtent[3] * 2f).ToString("0.0") + " m"
     };
 
     private void TracksScreen()
@@ -604,16 +601,24 @@ public sealed partial class ARDemoController
 
         // Layout list, then size and arena choices underneath.
         var y = list.y;
-        // Layouts in two columns.
+        // Layouts in two columns, or three when two would make the buttons too thin (landscape phones).
         var layouts = RaceTrack.LayoutNames.Length;
-        var rows = (layouts + 1) / 2;
-        var row = Mathf.Min(U(42f), (list.height - U(150f)) / rows - U(6f));
-        var column = (list.width - U(6f)) * 0.5f;
+        var reserved = U(170f);
+        var columns = 2;
+        var rows = (layouts + columns - 1) / columns;
+        if ((list.height - reserved) / rows - U(6f) < U(32f))
+        {
+            columns = 3;
+            rows = (layouts + columns - 1) / columns;
+        }
+
+        var row = Mathf.Min(U(42f), (list.height - reserved) / rows - U(6f));
+        var column = (list.width - U(6f) * (columns - 1)) / columns;
         for (var i = 0; i < layouts; i++)
         {
             var preview = RaceTrack.Get((TrackLayout)i, GameSettings.TrackSize);
             var label = RaceTrack.LayoutNames[i] + "  " + Mathf.RoundToInt(preview.Length) + " m";
-            var cell = new Rect(list.x + (i % 2) * (column + U(6f)), y + (i / 2) * (row + U(6f)), column, row);
+            var cell = new Rect(list.x + (i % columns) * (column + U(6f)), y + (i / columns) * (row + U(6f)), column, row);
             if (_ui.Button(cell, label, UiKit.Look.Normal, (int)GameSettings.Track == i, 14))
                 GameSettings.Track = (TrackLayout)i;
         }
@@ -625,9 +630,17 @@ public sealed partial class ARDemoController
         GameSettings.TrackSize = (TrackSize)_ui.Segmented(new Rect(list.x + U(96f), y, list.width - U(96f), U(36f)),
             SizeLabels, (int)GameSettings.TrackSize, 12);
         y += U(42f);
-        if (GameSettings.TrackSize < RaceTrack.MinSize(GameSettings.Track))
+        var minSize = RaceTrack.MinSize(GameSettings.Track);
+        string sizeNote = null;
+        if (minSize == TrackSize.XL)
+            sizeNote = RaceTrack.LayoutNames[(int)GameSettings.Track] + " is XL only: a big room, the Backyard or the Workshop (the House plays Grand Prix).";
+        else if (GameSettings.TrackSize < minSize)
+            sizeNote = RaceTrack.LayoutNames[(int)GameSettings.Track] + " needs at least size " + minSize + ": that size will be used.";
+        else if (GameSettings.TrackSize == TrackSize.XL)
+            sizeNote = "XL needs a big room, the Backyard or the Workshop (the House plays L).";
+        if (sizeNote != null)
         {
-            _ui.Text(new Rect(list.x, y - U(6f), list.width, U(16f)), RaceTrack.LayoutNames[(int)GameSettings.Track] + " needs at least size " + RaceTrack.MinSize(GameSettings.Track) + ": that size will be used.", 11, TextAnchor.MiddleLeft, UiKit.AccentColor);
+            _ui.TextFit(new Rect(list.x, y - U(6f), list.width, U(16f)), sizeNote, 11, TextAnchor.MiddleLeft, UiKit.AccentColor);
             y += U(14f);
         }
         _ui.Text(new Rect(list.x, y, U(90f), U(36f)), "Battle", 13, TextAnchor.MiddleLeft, Color.white);
@@ -639,7 +652,7 @@ public sealed partial class ARDemoController
         _ui.Panel(map, new Color(0.08f, 0.10f, 0.13f, 0.9f));
         var chosen = RaceTrack.Get(GameSettings.Track, GameSettings.TrackSize);
         var line = chosen.CenterLine;
-        var extent = RaceTrack.SizeHalfExtent[(int)GameSettings.TrackSize];
+        var extent = RaceTrack.SizeHalfExtent[(int)chosen.Size]; // the size actually used (some layouts need a bigger one)
         var box = Mathf.Min(map.width, map.height) - U(40f);
         var origin = map.center;
         var step = Mathf.Max(1, line.Count / 90);

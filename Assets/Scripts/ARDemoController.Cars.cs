@@ -60,8 +60,9 @@ public sealed partial class ARDemoController
     }
 
     private const float HalfArena = 0.75f;
-    private const int CoinCount = 6;
-    private const int LapCount = 5;
+    private const int CoinCount = 6; // race coins on the shortest tracks (longer ones get more)
+    // Laps depend on the track's length (see RaceTrack.Laps): about the same race distance on every track.
+    private static int LapCount => RaceTrack.Shared.Laps;
     private const float CountdownSeconds = 3f;
     private const float BoostSeconds = 1.6f;
     private const float BoostMultiplier = 1.35f;
@@ -328,9 +329,11 @@ public sealed partial class ARDemoController
     private void CreateRaceCoins()
     {
         _coinLayout.Clear();
-        for (var i = 0; i < CoinCount; i++)
+        // About one coin every 2 m of road: long tracks get more (at most 12, the state packet carries 16).
+        var count = Mathf.Clamp(Mathf.RoundToInt(RaceTrack.Shared.Length / 2.2f), CoinCount, 12);
+        for (var i = 0; i < count; i++)
         {
-            var lapFraction = (i + 0.5f) / CoinCount;
+            var lapFraction = (i + 0.5f) / count;
             // Not on a ramp or in a loop: slide the coin on past the stunt.
             for (var k = 0; k < 20 && RaceTrack.Shared.InStuntZone(lapFraction); k++) lapFraction += 0.01f;
             _coinLayout.Add(RaceTrack.Shared.PointAt(lapFraction, Mathf.Sin(i * 2.3f + 0.7f) * 0.07f));

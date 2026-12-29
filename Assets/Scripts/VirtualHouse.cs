@@ -516,8 +516,7 @@ public static partial class VirtualHouse
     private static void Garage(Room r, Transform parent)
     {
         // A full-size car: only its tyres are solid, so the RC car can drive underneath it.
-        var contacts = CarModelBuilder.CreateParked(parent, CarBody.Tuner, new Color(0.10f, 0.25f, 0.62f), r.Center + new Vector2(0.4f, 0f), 0f, 1f);
-        var tyre = CarModelBuilder.TyreWidthAt(CarBody.Tuner, 1f) * 0.6f;
+        var contacts = KenneyCarModel.CreateParked(parent, "sedan", new Color(0.10f, 0.25f, 0.62f), r.Center + new Vector2(0.6f, 0f), 0f, 4.2f, out var tyre);
         foreach (var contact in contacts) r.Obstacles.Add(WorldObstacle.Circle(contact, tyre));
         // Workbench on legs, shelving, a tyre stack, an oil drum and a toolbox.
         r.Table(M.Wood, M.Steel, -2.15f, 0.8f, 0f, 0.30f, 0.90f, 0.90f, 0.03f);

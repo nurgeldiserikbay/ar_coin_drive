@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public enum TrackLayout { Classic, Kidney, Hairpin, Stadium, Twister, Serpent, Delta, Chicane }
-public enum TrackSize { S, M, L }
+public enum TrackLayout { Classic, Kidney, Hairpin, Stadium, Twister, Serpent, Delta, Chicane, GrandPrix, Esses, Maze, Canyon, Marathon }
+public enum TrackSize { S, M, L, XL }
 
 /// <summary>
 /// A closed RC racetrack in arena-local metres (x, z on the floor plane): a textured asphalt
@@ -14,18 +14,23 @@ public enum TrackSize { S, M, L }
 public sealed partial class RaceTrack
 {
     public const float TubeRadius = 0.011f;
-    public static readonly string[] LayoutNames = { "Classic", "Kidney", "Hairpins", "Stadium", "Twister", "Serpent", "Delta", "Chicane" };
-    // Floor square per size (half side, metres). L fits the clear middle of the virtual living room.
-    public static readonly float[] SizeHalfExtent = { 1.0f, 1.35f, 1.7f };
-    // Wanted road half widths (S, M, L). Tight layouts get the widest road their barriers allow,
+    public static readonly string[] LayoutNames = { "Classic", "Kidney", "Hairpins", "Stadium", "Twister", "Serpent", "Delta", "Chicane", "Grand Prix", "Esses", "Maze", "Canyon", "Marathon" };
+    // Floor square per size (half side, metres). L fits the clear middle of the virtual living room;
+    // XL needs a big room, a yard or the open middle of the backyard and workshop locations.
+    public static readonly float[] SizeHalfExtent = { 1.0f, 1.35f, 1.7f, 2.3f };
+    // Wanted road half widths (S, M, L, XL). Tight layouts get the widest road their barriers allow,
     // but never less than MinRoadHalfWidth.
-    private static readonly float[] SizeRoadHalfWidth = { 0.22f, 0.23f, 0.24f };
+    private static readonly float[] SizeRoadHalfWidth = { 0.22f, 0.23f, 0.24f, 0.25f };
     // 40 cm: four in-game cars still fit side by side.
     private const float MinRoadHalfWidth = 0.20f;
     // Curb plus astroturf run-off between the road edge and the foam tube.
     private const float RunOffWidth = 0.038f;
     // Bare floor kept between the tubes of two neighbouring parts of the track.
     public const float MinBarrierGap = 0.02f;
+    // Corners tighter than this (centre line) are too twitchy for the bigger cars.
+    private const float MinCornerRadius = 0.165f;
+    // Rough length of a whole race in metres (about a minute for a stock car).
+    private const float RaceDistance = 60f;
 
     private const float SampleSpacing = 0.025f;
     private const float GridCell = 0.08f;
@@ -70,17 +75,34 @@ public sealed partial class RaceTrack
     /// <summary>The track in use (set by the game when the player picks one).</summary>
     public static RaceTrack Shared => _current ?? (_current = Get(TrackLayout.Classic, TrackSize.S));
 
-    public static RaceTrack Select(TrackLayout layout, TrackSize size) => _current = Get(layout, size);
+    public static RaceTrack Select(TrackLayout layout, TrackSize size, TrackSize maxSize = TrackSize.XL) => _current = Get(layout, size, maxSize);
+
+    /// <summary>
+    /// The track to drive when the floor only takes up to maxSize (the virtual house's 5 m rooms take L):
+    /// the same layout one size smaller, or Grand Prix when the layout needs a bigger floor than that.
+    /// </summary>
+    public static RaceTrack Get(TrackLayout layout, TrackSize size, TrackSize maxSize)
+    {
+        if (MinSize(layout) > maxSize) layout = TrackLayout.GrandPrix;
+        return Get(layout, size > maxSize ? maxSize : size);
+    }
+
+    /// <summary>Laps per race: about RaceDistance metres in all, so short tracks get more laps and long ones fewer.</summary>
+    public int Laps => Mathf.Clamp(Mathf.RoundToInt(RaceDistance / Length), 2, 5);
 
     /// <summary>
     /// Smallest size at which the layout keeps a road at least MinRoadHalfWidth wide with its barriers
-    /// apart (layouts with many parallel runs need more floor).
+    /// apart and no corner tighter than MinCornerRadius (layouts with many parallel runs need more floor).
     /// </summary>
     public static TrackSize MinSize(TrackLayout layout)
     {
-        for (var size = TrackSize.S; size < TrackSize.L; size++)
-            if (Build(layout, size).BarriersClear) return size;
-        return TrackSize.L;
+        for (var size = TrackSize.S; size < TrackSize.XL; size++)
+        {
+            var track = Build(layout, size);
+            if (track.BarriersClear && track.MinTurnRadius() >= MinCornerRadius) return size;
+        }
+
+        return TrackSize.XL;
     }
 
     public static RaceTrack Get(TrackLayout layout, TrackSize size)
@@ -107,12 +129,32 @@ public sealed partial class RaceTrack
     /// <summary>Centre line points (for the menu's mini map).</summary>
     public IReadOnlyList<Vector2> CenterLine => _center;
 
-    /// <summary>Starting grid behind the line: up to four cars side by side across the road.</summary>
+    /// <summary>
+    /// Starting grid behind the line: two staggered columns, like a real grid, so even the widest
+    /// cars have room. Slots follow the centre line back, so a grid that starts near a bend stays on the road.
+    /// </summary>
     public Vector2 GridPosition(int slot)
     {
-        var lane = (RoadHalfWidth * 2f - 0.02f) / 4f;
-        return _center[0] - _tangent[0] * (0.15f + (slot / 4) * 0.24f) + _outward[0] * (((slot % 4) - 1.5f) * lane);
+        // Walk back along the slot's own column (not the centre line), so the inside of a bend
+        // does not squeeze a column's cars together.
+        var offset = (slot % 2 == 0 ? -1f : 1f) * RoadHalfWidth * 0.5f;
+        var wanted = 0.15f + slot * GridStagger;
+        var index = 0;
+        var point = _center[0] + _outward[0] * offset;
+        for (var walked = 0f; walked < wanted && index > -SampleCount + 1;)
+        {
+            index--;
+            var i = index + SampleCount;
+            var next = _center[i] + _outward[i] * offset;
+            walked += (next - point).magnitude;
+            point = next;
+        }
+
+        return point;
     }
+
+    // Distance between one grid slot and the next (the other column); a column's cars are twice that apart.
+    private const float GridStagger = 0.19f;
 
     /// <summary>How far around the lap a position is, from 0 at the start line to 1.</summary>
     public float Progress(Vector2 position) => NearestIndex(position) / (float)SampleCount;
@@ -225,6 +267,44 @@ public sealed partial class RaceTrack
             case TrackLayout.Chicane:
                 // Oval with a chicane in the middle of both straights.
                 return new[] { C(-1, -0.7f, .5f), C(-0.5f, -0.7f, .26f), C(0, -0.42f, .3f), C(0.5f, -0.7f, .26f), C(1, -0.7f, .5f), C(1, 0.7f, .5f), C(0.5f, 0.7f, .26f), C(0, 0.42f, .3f), C(-0.5f, 0.7f, .26f), C(-1, 0.7f, .5f) };
+            case TrackLayout.GrandPrix:
+                // Long start straight, a hairpin pocket on the right, the fast top straight, then a
+                // tight infield loop back to the line: twelve corners.
+                return new[]
+                {
+                    C(-1, -0.92f, .3f), C(1, -0.92f, .3f), C(1, -0.2f, .22f), C(0.25f, -0.2f, .2f), C(0.25f, 0.25f, .2f), C(1, 0.25f, .22f),
+                    C(1, 0.95f, .3f), C(-1, 0.95f, .3f), C(-1, 0.4f, .22f), C(-0.3f, 0.4f, .2f), C(-0.3f, -0.4f, .2f), C(-1, -0.4f, .22f)
+                };
+            case TrackLayout.Esses:
+                // A big loop that never runs straight for long: chicanes top and bottom, S-bends on the left.
+                return new[]
+                {
+                    C(-1, -0.9f, .32f), C(-0.35f, -0.9f, .24f), C(0, -0.45f, .26f), C(0.35f, -0.9f, .24f), C(1, -0.9f, .34f),
+                    C(1, 0.9f, .34f), C(0.35f, 0.9f, .24f), C(0, 0.45f, .26f), C(-0.35f, 0.9f, .24f), C(-1, 0.9f, .32f),
+                    C(-1, 0.3f, .24f), C(-0.55f, 0, .26f), C(-1, -0.3f, .24f)
+                };
+            case TrackLayout.Maze:
+                // Back and forth across the floor three times, a pocket off the top and a long run home.
+                return new[]
+                {
+                    C(-1, -0.95f, .3f), C(1, -0.95f, .22f), C(1, -0.45f, .2f), C(-0.55f, -0.45f, .2f), C(-0.55f, 0.02f, .2f), C(1, 0.02f, .25f),
+                    C(1, 0.95f, .3f), C(0.2f, 0.95f, .2f), C(0.2f, 0.5f, .2f), C(-0.3f, 0.5f, .2f), C(-0.3f, 0.95f, .2f), C(-1, 0.95f, .3f)
+                };
+            case TrackLayout.Canyon:
+                // Flowing and lopsided: diagonals, two bites and corners of every radius.
+                return new[]
+                {
+                    C(-1, -0.9f, .4f), C(0.6f, -0.9f, .3f), C(1, -0.4f, .3f), C(0.45f, 0.1f, .26f), C(1, 0.6f, .3f),
+                    C(0.6f, 0.95f, .3f), C(-0.2f, 0.95f, .3f), C(-0.45f, 0.4f, .26f), C(-1, 0.3f, .35f)
+                };
+            case TrackLayout.Marathon:
+                // The long one (XL only): five runs across the floor joined by hairpins, then the
+                // full-width top straight and the run home down the side.
+                return new[]
+                {
+                    C(-1, -0.95f, .3f), C(1, -0.95f, .17f), C(1, -0.6f, .17f), C(-0.3f, -0.6f, .17f), C(-0.3f, -0.25f, .17f), C(1, -0.25f, .17f),
+                    C(1, 0.1f, .17f), C(-0.62f, 0.1f, .17f), C(-0.62f, 0.45f, .17f), C(1, 0.45f, .22f), C(1, 0.95f, .3f), C(-1, 0.95f, .3f)
+                };
             default:
                 // Classic: long start straight, two fast corners, a diagonal and a sweeping return.
                 return new[] { C(-1, -0.75f, .55f), C(1, -0.75f, .55f), C(1, 0.25f, .4f), C(0.35f, 0.85f, .35f), C(-1, 0.85f, .55f) };

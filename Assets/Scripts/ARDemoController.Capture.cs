@@ -271,9 +271,9 @@ public sealed partial class ARDemoController
         foreach (var location in new[] { GameLocation.House, GameLocation.Backyard, GameLocation.Workshop })
         {
             GameSettings.Location = location;
-            foreach (var size in new[] { TrackSize.S, TrackSize.L })
+            foreach (var (layout, size) in new[] { (TrackLayout.Twister, TrackSize.S), (TrackLayout.Twister, TrackSize.L), (TrackLayout.Marathon, TrackSize.XL) })
             {
-                GameSettings.Track = TrackLayout.Twister;
+                GameSettings.Track = layout;
                 GameSettings.TrackSize = size;
                 EnterVirtualMode();
                 yield return new WaitForSecondsRealtime(2f);
@@ -281,7 +281,7 @@ public sealed partial class ARDemoController
                 if (_mode != GameMode.Race) ChangeMode(GameMode.Race);
                 ApplyTrackChoice();
                 StartRound();
-                yield return LayoutViews(folder, location + "-race-" + size);
+                yield return LayoutViews(folder, location + "-race-" + layout + "-" + size);
             }
 
             GameSettings.ArenaSize = 1;

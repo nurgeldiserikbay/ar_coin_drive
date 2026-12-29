@@ -30,3 +30,7 @@
 # Unity crash-recovery scenes
 Assets/_Recovery/
 Assets/_Recovery.meta
+
+# Car model converter (tools/KenneyCarConvert) build output; its project file is kept
+tools/**/bin/
+!tools/**/*.csproj

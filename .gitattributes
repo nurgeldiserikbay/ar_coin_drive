@@ -1,0 +1,3 @@
+# Binary model data: never convert line endings
+*.bytes binary
+*.glb binary

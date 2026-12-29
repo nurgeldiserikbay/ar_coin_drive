@@ -42,7 +42,7 @@ public static class GameSettings
     /// <summary>The selected car's paint (each car in the garage keeps its own).</summary>
     public static int CarColor { get => Mathf.Clamp(PlayerProfile.Look(CarType).Paint, 0, CarColors.Length - 1); set => PlayerProfile.SetPaint(CarType, value); }
     public static TrackLayout Track { get => (TrackLayout)Mathf.Clamp(GetInt("Track", 0), 0, RaceTrack.LayoutNames.Length - 1); set => SetInt("Track", (int)value); }
-    public static TrackSize TrackSize { get => (TrackSize)Mathf.Clamp(GetInt("TrackSize", 1), 0, 2); set => SetInt("TrackSize", (int)value); }
+    public static TrackSize TrackSize { get => (TrackSize)Mathf.Clamp(GetInt("TrackSize", 1), 0, (int)TrackSize.XL); set => SetInt("TrackSize", (int)value); }
     public static ArenaShape Arena { get => (ArenaShape)Mathf.Clamp(GetInt("Arena", 0), 0, 1); set => SetInt("Arena", (int)value); }
     public static int ArenaSize { get => Mathf.Clamp(GetInt("ArenaSize", 1), 0, 2); set => SetInt("ArenaSize", value); }
     public static GameLocation Location { get => (GameLocation)Mathf.Clamp(GetInt("Location", 0), 0, 2); set => SetInt("Location", (int)value); }

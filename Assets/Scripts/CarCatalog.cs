@@ -1,10 +1,15 @@
 using UnityEngine;
 
+/// <summary>
+/// Which model a car uses (see KenneyCarModel): Buggy = go-kart, Tuner = hot hatch, Muscle = pickup,
+/// Super = sports coupe, Rally = crossover, Offroad = off-roader, GT = future racer, Proto = formula racer.
+/// The enum names are historical.
+/// </summary>
 public enum CarBody { Buggy, Tuner, Muscle, Super, Rally, Offroad, GT, Proto }
 
 /// <summary>
-/// One car type: how it looks (an original procedural design) and how it drives. Shapes are
-/// authored at real-car size in metres and built at 1:18 scale. Stats feed the physics; the
+/// One car type: how it looks (a Kenney Car Kit model at its real length, built at 1:18) and how
+/// it drives. The footprint matches the model at that size. Stats feed the physics; the
 /// 0-10 ratings are only for the garage screen.
 /// </summary>
 public sealed class CarSpec
@@ -23,7 +28,7 @@ public sealed class CarSpec
     public float Drift;         // 0..1: how easily the rear lets go at speed
     public float Mass;          // battle pushing weight
     public float OffRoad;       // speed kept on astroturf / grass (0..1)
-    public float SizeFactor = 1f; // model size against the 1:18 baseline (big vehicles above 1)
+    public float SizeFactor = 1f; // unused by the current models (each has its own real length)
 
     // Footprint at toy scale (half sizes, metres)
     public float HalfWidth;
@@ -50,52 +55,52 @@ public static class CarCatalog
     {
         new CarSpec
         {
-            Id = "buggy", Name = "Mudlark RC", Class = "RC buggy", Body = CarBody.Buggy, DefaultColor = 0,
+            Id = "buggy", Name = "Mudlark RC", Class = "Go-kart", Body = CarBody.Buggy, DefaultColor = 0,
             TopSpeed = 1.01f, Acceleration = 2.70f, TurnRate = 185f, Grip = 12f, Drift = 0.2f, Mass = 0.9f, OffRoad = 0.85f,
-            HalfWidth = 0.0575f, HalfLength = 0.096f
+            HalfWidth = 0.052f, HalfLength = 0.080f
         },
         new CarSpec
         {
-            Id = "kaze", Name = "Kaze R", Class = "Tuner coupe", Body = CarBody.Tuner, DefaultColor = 6,
+            Id = "kaze", Name = "Kaze R", Class = "Hot hatch", Body = CarBody.Tuner, DefaultColor = 6,
             TopSpeed = 1.18f, Acceleration = 2.84f, TurnRate = 201f, Grip = 10.5f, Drift = 0.7f, Mass = 1.0f, OffRoad = 0.55f,
-            HalfWidth = 0.052f, HalfLength = 0.124f
+            HalfWidth = 0.049f, HalfLength = 0.112f
         },
         new CarSpec
         {
-            Id = "brute", Name = "Brute V8", Class = "Muscle", Body = CarBody.Muscle, DefaultColor = 7,
+            Id = "brute", Name = "Brute V8", Class = "Pickup", Body = CarBody.Muscle, DefaultColor = 7,
             TopSpeed = 1.34f, Acceleration = 3.46f, TurnRate = 156f, Grip = 8.5f, Drift = 0.55f, Mass = 1.35f, OffRoad = 0.5f,
-            HalfWidth = 0.054f, HalfLength = 0.133f
+            HalfWidth = 0.068f, HalfLength = 0.139f
         },
         new CarSpec
         {
-            Id = "vortex", Name = "Vortex S", Class = "Supercar", Body = CarBody.Super, DefaultColor = 2,
+            Id = "vortex", Name = "Vortex S", Class = "Sports coupe", Body = CarBody.Super, DefaultColor = 2,
             TopSpeed = 1.46f, Acceleration = 3.29f, TurnRate = 193f, Grip = 13.5f, Drift = 0.25f, Mass = 1.05f, OffRoad = 0.4f,
-            HalfWidth = 0.056f, HalfLength = 0.127f
+            HalfWidth = 0.059f, HalfLength = 0.120f
         },
         new CarSpec
         {
-            Id = "dune", Name = "Dune R", Class = "Rally hatch", Body = CarBody.Rally, DefaultColor = 1,
+            Id = "dune", Name = "Dune R", Class = "Rally crossover", Body = CarBody.Rally, DefaultColor = 1,
             TopSpeed = 1.14f, Acceleration = 3.10f, TurnRate = 220f, Grip = 10f, Drift = 0.45f, Mass = 0.95f, OffRoad = 0.9f,
-            HalfWidth = 0.050f, HalfLength = 0.113f
+            HalfWidth = 0.062f, HalfLength = 0.123f
         },
         new CarSpec
         {
             Id = "titan", Name = "Titan X", Class = "Off-roader", Body = CarBody.Offroad, DefaultColor = 3,
             TopSpeed = 1.05f, Acceleration = 2.48f, TurnRate = 148f, Grip = 10f, Drift = 0.3f, Mass = 1.65f, OffRoad = 1f,
-            SizeFactor = 1.07f, HalfWidth = 0.062f, HalfLength = 0.139f
+            HalfWidth = 0.078f, HalfLength = 0.147f
         },
         // Premium cars (bought in the store for real money).
         new CarSpec
         {
-            Id = "stinger", Name = "Stinger GT", Class = "Grand tourer", Body = CarBody.GT, DefaultColor = 5,
+            Id = "stinger", Name = "Stinger GT", Class = "Future racer", Body = CarBody.GT, DefaultColor = 5,
             TopSpeed = 1.43f, Acceleration = 3.38f, TurnRate = 187f, Grip = 12f, Drift = 0.5f, Mass = 1.25f, OffRoad = 0.5f,
-            HalfWidth = 0.055f, HalfLength = 0.131f
+            HalfWidth = 0.056f, HalfLength = 0.131f
         },
         new CarSpec
         {
-            Id = "apex", Name = "Apex LM", Class = "Endurance prototype", Body = CarBody.Proto, DefaultColor = 8,
+            Id = "apex", Name = "Apex LM", Class = "Formula racer", Body = CarBody.Proto, DefaultColor = 8,
             TopSpeed = 1.53f, Acceleration = 3.51f, TurnRate = 198f, Grip = 14.5f, Drift = 0.15f, Mass = 1.0f, OffRoad = 0.35f,
-            HalfWidth = 0.056f, HalfLength = 0.133f
+            HalfWidth = 0.065f, HalfLength = 0.133f
         }
     };
 
