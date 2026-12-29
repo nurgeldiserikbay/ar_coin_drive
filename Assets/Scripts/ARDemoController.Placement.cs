@@ -146,7 +146,7 @@ public sealed partial class ARDemoController
     /// <summary>The road of the chosen track, the battle ring, or the free-drive square, at real size.</summary>
     private void UpdateFootprint()
     {
-        var track = IsClient ? RaceTrack.Shared : RaceTrack.Get(GameSettings.Track, GameSettings.TrackSize, MaxTrackSize);
+        var track = IsClient ? RaceTrack.Shared : RaceTrack.Get(GameSettings.Track, GameSettings.TrackSize);
         var ring = BattleArena.SizeRadius[Mathf.Clamp(IsClient ? _arenaSize : GameSettings.ArenaSize, 0, BattleArena.SizeRadius.Length - 1)];
         var key = _mode + "/" + track.Layout + "/" + track.Size + "/" + ring;
         if (key == _footprintKey) return;

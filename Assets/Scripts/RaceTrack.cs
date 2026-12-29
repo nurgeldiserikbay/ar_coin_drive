@@ -1,20 +1,38 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public enum TrackLayout { Classic, Kidney, Hairpin, Stadium, Twister, Serpent, Delta, Chicane, GrandPrix, Esses, Maze, Canyon, Marathon }
+// Room tracks (AR, in the real room) come first; the full-size circuits of the virtual venues follow.
+public enum TrackLayout { Classic, Kidney, Hairpin, Stadium, Twister, Serpent, Delta, Chicane, GrandPrix, Esses, Maze, Canyon, Marathon, Forest, Desert, Coast }
 public enum TrackSize { S, M, L, XL }
 
 /// <summary>
-/// A closed RC racetrack in arena-local metres (x, z on the floor plane): a textured asphalt
-/// mat with red/white curbs, an astroturf run-off strip, foam-tube barriers and a start gantry.
-/// Five layouts in three sizes; bigger tracks get a wider road. It has no infield, so in AR the
-/// real floor shows through the middle. It also answers "where is the car on the track?"
-/// in constant time through a precomputed nearest-segment grid.
+/// A closed racetrack in arena-local metres (x, z on the floor plane). Room tracks are table-top
+/// circuits for AR: an asphalt mat with curbs, run-off and foam barriers, sized to the floor.
+/// Circuits are the full-size tracks of the virtual venues, at the same scale as the cars (about
+/// 1:26, so a 100 m lap is a 2.6 km circuit): kerbs in the corners, grass and gravel run-off and
+/// steel barriers. Either kind answers "where is the car on the track?" in constant time through
+/// a precomputed nearest-segment grid.
 /// </summary>
 public sealed partial class RaceTrack
 {
     public const float TubeRadius = 0.011f;
     public static readonly string[] LayoutNames = { "Classic", "Kidney", "Hairpins", "Stadium", "Twister", "Serpent", "Delta", "Chicane", "Grand Prix", "Esses", "Maze", "Canyon", "Marathon" };
+    public static readonly string[] CircuitNames = { "Pine Valley", "Red Mesa", "Bayside" };
+    public const TrackLayout FirstCircuit = TrackLayout.Forest;
+    public static bool IsCircuitLayout(TrackLayout layout) => layout >= FirstCircuit;
+
+    /// <summary>Real metres per game metre on a circuit (the cars are built at this scale).</summary>
+    public const float WorldScale = 25.7f;
+
+    // Circuit cross-section (game metres): a 14 m road, 9 m of run-off, then the barrier.
+    private const float CircuitRoadHalfWidth = 0.27f;
+    private const float CircuitRunOff = 0.36f;
+    private const float CircuitBarrierRadius = 0.012f;
+    // Scenery (trees, stands) keeps at least this much between the barriers of two parts of a circuit.
+    private const float CircuitBarrierGap = 0.5f;
+    private const float CircuitSampleSpacing = 0.08f;
+    private const float CircuitGridCell = 0.3f;
+    public const int CircuitLaps = 3;
     // Floor square per size (half side, metres). L fits the clear middle of the virtual living room;
     // XL needs a big room, a yard or the open middle of the backyard and workshop locations.
     public static readonly float[] SizeHalfExtent = { 1.0f, 1.35f, 1.7f, 2.3f };
@@ -46,30 +64,34 @@ public sealed partial class RaceTrack
     private const int Turf = 7;
     private const int Gantry = 8;
     private const int Banner = 9;
-    private const int RampPaint = 10;
-    private const int LoopPaint = 11;
-    private const int SubmeshCount = 12;
+    private const int SubmeshCount = 10;
 
     private static readonly Dictionary<int, RaceTrack> Cache = new Dictionary<int, RaceTrack>();
     private static RaceTrack _current;
 
-    private readonly Vector2[] _center;
-    private readonly Vector2[] _tangent;
-    private readonly Vector2[] _outward;
-    private readonly int _count;
+    private Vector2[] _center;
+    private Vector2[] _tangent;
+    private Vector2[] _outward;
+    private float[] _radius;
+    private int _count;
     private readonly int[] _grid;
     private readonly int _gridWidth;
     private readonly int _gridHeight;
     private readonly Vector2 _gridOrigin;
+    private readonly float _gridCell;
     private Mesh _mesh;
 
     public TrackLayout Layout { get; }
     public TrackSize Size { get; }
-    public float RoadHalfWidth { get; }
-    public float RailOffset { get; }
-    /// <summary>Everything the track covers, rails included, plus a small margin.</summary>
+    /// <summary>A full-size circuit of a virtual venue (not a room track).</summary>
+    public bool IsCircuit { get; }
+    public float RoadHalfWidth { get; private set; }
+    public float RailOffset { get; private set; }
+    /// <summary>Half thickness of the barrier the cars hit (foam tube or steel rail).</summary>
+    public float BarrierRadius { get; }
+    /// <summary>Everything the track covers, rails included, plus a margin (circuits: their scenery too).</summary>
     public Rect Bounds { get; }
-    public float Length { get; }
+    public float Length { get; private set; }
     private int SampleCount => _count;
 
     /// <summary>The track in use (set by the game when the player picks one).</summary>
@@ -78,17 +100,21 @@ public sealed partial class RaceTrack
     public static RaceTrack Select(TrackLayout layout, TrackSize size, TrackSize maxSize = TrackSize.XL) => _current = Get(layout, size, maxSize);
 
     /// <summary>
-    /// The track to drive when the floor only takes up to maxSize (the virtual house's 5 m rooms take L):
-    /// the same layout one size smaller, or Grand Prix when the layout needs a bigger floor than that.
+    /// The track to drive when the floor only takes up to maxSize: the same layout one size smaller,
+    /// or Grand Prix when the layout needs a bigger floor than that. Circuits have one size.
     /// </summary>
     public static RaceTrack Get(TrackLayout layout, TrackSize size, TrackSize maxSize)
     {
+        if (IsCircuitLayout(layout)) return Build(layout, TrackSize.XL);
         if (MinSize(layout) > maxSize) layout = TrackLayout.GrandPrix;
         return Get(layout, size > maxSize ? maxSize : size);
     }
 
-    /// <summary>Laps per race: about RaceDistance metres in all, so short tracks get more laps and long ones fewer.</summary>
-    public int Laps => Mathf.Clamp(Mathf.RoundToInt(RaceDistance / Length), 2, 5);
+    /// <summary>
+    /// Laps per race. Room tracks: about RaceDistance metres in all, so short tracks get more laps and
+    /// long ones fewer. Circuits: three laps of about a minute each.
+    /// </summary>
+    public int Laps => IsCircuit ? CircuitLaps : Mathf.Clamp(Mathf.RoundToInt(RaceDistance / Length), 2, 5);
 
     /// <summary>
     /// Smallest size at which the layout keeps a road at least MinRoadHalfWidth wide with its barriers
@@ -96,6 +122,7 @@ public sealed partial class RaceTrack
     /// </summary>
     public static TrackSize MinSize(TrackLayout layout)
     {
+        if (IsCircuitLayout(layout)) return TrackSize.XL;
         for (var size = TrackSize.S; size < TrackSize.XL; size++)
         {
             var track = Build(layout, size);
@@ -107,6 +134,7 @@ public sealed partial class RaceTrack
 
     public static RaceTrack Get(TrackLayout layout, TrackSize size)
     {
+        if (IsCircuitLayout(layout)) return Build(layout, TrackSize.XL);
         var smallest = MinSize(layout);
         return Build(layout, size < smallest ? smallest : size);
     }
@@ -138,7 +166,7 @@ public sealed partial class RaceTrack
         // Walk back along the slot's own column (not the centre line), so the inside of a bend
         // does not squeeze a column's cars together.
         var offset = (slot % 2 == 0 ? -1f : 1f) * RoadHalfWidth * 0.5f;
-        var wanted = 0.15f + slot * GridStagger;
+        var wanted = IsCircuit ? 0.3f + slot * CircuitGridStagger : 0.15f + slot * GridStagger;
         var index = 0;
         var point = _center[0] + _outward[0] * offset;
         for (var walked = 0f; walked < wanted && index > -SampleCount + 1;)
@@ -155,6 +183,8 @@ public sealed partial class RaceTrack
 
     // Distance between one grid slot and the next (the other column); a column's cars are twice that apart.
     private const float GridStagger = 0.19f;
+    // Circuits: 6.7 m between a car and the one beside-behind it, like a real staggered grid.
+    private const float CircuitGridStagger = 0.26f;
 
     /// <summary>How far around the lap a position is, from 0 at the start line to 1.</summary>
     public float Progress(Vector2 position) => NearestIndex(position) / (float)SampleCount;
@@ -165,78 +195,183 @@ public sealed partial class RaceTrack
     {
         Layout = layout;
         Size = size;
-        // Smooth closed curve through the layout's control points, normalised to the size.
-        var raw = Smooth(Fillet(Corners(layout)), SmoothRadius, SmoothPasses);
-        var max = 0f;
-        foreach (var p in raw) max = Mathf.Max(max, Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)));
-
-        var roadHalf = SizeRoadHalfWidth[(int)size];
-        for (var attempt = 0; ; attempt++)
+        IsCircuit = IsCircuitLayout(layout);
+        if (IsCircuit)
         {
-            RoadHalfWidth = roadHalf;
-            RailOffset = roadHalf + RunOffWidth;
-            var scale = (SizeHalfExtent[(int)size] - RailOffset - 0.03f) / max;
+            // Circuits are drawn in game metres already: no normalising, one size.
+            RoadHalfWidth = CircuitRoadHalfWidth;
+            RailOffset = CircuitRoadHalfWidth + CircuitRunOff;
+            BarrierRadius = CircuitBarrierRadius;
+            Resample(Smooth(Fillet(CircuitCorners(layout)), SmoothRadius, SmoothPasses), 1f, CircuitSampleSpacing);
+            CenterOnInfield();
+            BarriersClear = ClosestApproach() >= 2f * (RailOffset + BarrierRadius) + CircuitBarrierGap;
+            StartOnStraight(2.6f, 2.0f);
 
-            // Resample at an even spacing so speed and progress are uniform around the lap.
-            var length = 0f;
-            for (var i = 0; i < raw.Count; i++) length += (raw[(i + 1) % raw.Count] - raw[i]).magnitude * scale;
-            Length = length;
-            _count = Mathf.Max(60, Mathf.RoundToInt(length / SampleSpacing));
-            _center = new Vector2[_count];
-            _tangent = new Vector2[_count];
-            _outward = new Vector2[_count];
-            var step = length / _count;
-            var travelled = 0f;
-            var target = 0f;
-            var k = 0;
-            for (var i = 0; i < raw.Count && k < _count; i++)
+            var min = new Vector2(float.MaxValue, float.MaxValue);
+            var max = new Vector2(float.MinValue, float.MinValue);
+            foreach (var point in _center)
             {
-                var a = raw[i] * scale;
-                var b = raw[(i + 1) % raw.Count] * scale;
-                var segment = (b - a).magnitude;
-                while (target <= travelled + segment && k < _count)
-                {
-                    _center[k++] = Vector2.Lerp(a, b, segment > 0f ? (target - travelled) / segment : 0f);
-                    target += step;
-                }
-
-                travelled += segment;
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
             }
 
-            for (; k < _count; k++) _center[k] = _center[k - 1];
+            var margin = RailOffset + CircuitSceneryMargin;
+            Bounds = Rect.MinMaxRect(min.x - margin, min.y - margin, max.x + margin, max.y + margin);
+            _gridCell = CircuitGridCell;
+        }
+        else
+        {
+            BarrierRadius = TubeRadius;
+            // Smooth closed curve through the layout's control points, normalised to the size.
+            var raw = Smooth(Fillet(Corners(layout)), SmoothRadius, SmoothPasses);
+            var max = 0f;
+            foreach (var p in raw) max = Mathf.Max(max, Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)));
+
+            var roadHalf = SizeRoadHalfWidth[(int)size];
+            for (var attempt = 0; ; attempt++)
+            {
+                RoadHalfWidth = roadHalf;
+                RailOffset = roadHalf + RunOffWidth;
+                Resample(raw, (SizeHalfExtent[(int)size] - RailOffset - 0.03f) / max, SampleSpacing);
+
+                // Narrow the road until the barriers of neighbouring parts of the track keep apart.
+                var fits = (ClosestApproach() - MinBarrierGap) * 0.5f - TubeRadius - RunOffWidth;
+                if (roadHalf <= fits + 0.0005f || roadHalf <= MinRoadHalfWidth || attempt >= 5) break;
+                roadHalf = Mathf.Max(MinRoadHalfWidth, fits - 0.002f);
+            }
+
+            BarriersClear = ClosestApproach() >= 2f * (RailOffset + TubeRadius) + MinBarrierGap;
+            StartOnStraight(0.55f, 0.45f);
+
+            var extent = SizeHalfExtent[(int)size];
+            Bounds = Rect.MinMaxRect(-extent, -extent, extent, extent);
+            _gridCell = GridCell;
+        }
+
+        _radius = CornerRadii();
+
+        // Nearest-sample lookup grid, so queries are O(1). Room tracks: one brute-force pass over
+        // the floor. Circuits: each sample marks the cells around it (a brute-force pass over their
+        // much bigger area would take seconds); cells far from the road fill in on first use.
+        _gridOrigin = Bounds.min - Vector2.one * _gridCell;
+        _gridWidth = Mathf.CeilToInt((Bounds.width + _gridCell * 2f) / _gridCell);
+        _gridHeight = Mathf.CeilToInt((Bounds.height + _gridCell * 2f) / _gridCell);
+        _grid = new int[_gridWidth * _gridHeight];
+        if (IsCircuit)
+        {
+            for (var i = 0; i < _grid.Length; i++) _grid[i] = -1;
+            var reach = RailOffset + 1f;
+            var cells = Mathf.CeilToInt(reach / _gridCell);
             for (var i = 0; i < _count; i++)
             {
-                var delta = _center[(i + 1) % _count] - _center[(i + _count - 1) % _count];
-                _tangent[i] = delta.normalized;
-                _outward[i] = new Vector2(_tangent[i].y, -_tangent[i].x);
+                var cx = Mathf.FloorToInt((_center[i].x - _gridOrigin.x) / _gridCell);
+                var cz = Mathf.FloorToInt((_center[i].y - _gridOrigin.y) / _gridCell);
+                for (var z = Mathf.Max(0, cz - cells); z <= Mathf.Min(_gridHeight - 1, cz + cells); z++)
+                {
+                    for (var x = Mathf.Max(0, cx - cells); x <= Mathf.Min(_gridWidth - 1, cx + cells); x++)
+                    {
+                        var cell = CellCenter(x, z);
+                        var distance = (cell - _center[i]).sqrMagnitude;
+                        if (distance > reach * reach) continue;
+                        var slot = z * _gridWidth + x;
+                        if (_grid[slot] < 0 || distance < (cell - _center[_grid[slot]]).sqrMagnitude) _grid[slot] = i;
+                    }
+                }
             }
-
-            // Narrow the road until the barriers of neighbouring parts of the track keep apart.
-            var fits = (ClosestApproach() - MinBarrierGap) * 0.5f - TubeRadius - RunOffWidth;
-            if (roadHalf <= fits + 0.0005f || roadHalf <= MinRoadHalfWidth || attempt >= 5) break;
-            roadHalf = Mathf.Max(MinRoadHalfWidth, fits - 0.002f);
         }
-
-        BarriersClear = ClosestApproach() >= 2f * (RailOffset + TubeRadius) + MinBarrierGap;
-        StartOnStraight();
-        PlaceStunts();
-
-        var extent = SizeHalfExtent[(int)size];
-        Bounds = Rect.MinMaxRect(-extent, -extent, extent, extent);
-
-        // Nearest-sample lookup grid: one brute-force pass at build time, O(1) queries after.
-        _gridOrigin = new Vector2(-extent - GridCell, -extent - GridCell);
-        _gridWidth = Mathf.CeilToInt((extent * 2f + GridCell * 2f) / GridCell);
-        _gridHeight = _gridWidth;
-        _grid = new int[_gridWidth * _gridHeight];
-        for (var z = 0; z < _gridHeight; z++)
+        else
         {
-            for (var x = 0; x < _gridWidth; x++)
-            {
-                var cell = _gridOrigin + new Vector2((x + 0.5f) * GridCell, (z + 0.5f) * GridCell);
-                _grid[z * _gridWidth + x] = BruteNearest(cell);
-            }
+            for (var z = 0; z < _gridHeight; z++)
+                for (var x = 0; x < _gridWidth; x++)
+                    _grid[z * _gridWidth + x] = BruteNearest(CellCenter(x, z));
         }
+    }
+
+    // Circuits: grass, trees and stands around the outermost barriers.
+    private const float CircuitSceneryMargin = 4f;
+
+    private Vector2 CellCenter(int x, int z) => _gridOrigin + new Vector2((x + 0.5f) * _gridCell, (z + 0.5f) * _gridCell);
+
+    /// <summary>Resamples the closed curve (times scale) at an even spacing, so speed and progress are uniform around the lap.</summary>
+    private void Resample(List<Vector2> raw, float scale, float spacing)
+    {
+        var length = 0f;
+        for (var i = 0; i < raw.Count; i++) length += (raw[(i + 1) % raw.Count] - raw[i]).magnitude * scale;
+        Length = length;
+        _count = Mathf.Max(60, Mathf.RoundToInt(length / spacing));
+        _center = new Vector2[_count];
+        _tangent = new Vector2[_count];
+        _outward = new Vector2[_count];
+        var step = length / _count;
+        var travelled = 0f;
+        var target = 0f;
+        var k = 0;
+        for (var i = 0; i < raw.Count && k < _count; i++)
+        {
+            var a = raw[i] * scale;
+            var b = raw[(i + 1) % raw.Count] * scale;
+            var segment = (b - a).magnitude;
+            while (target <= travelled + segment && k < _count)
+            {
+                _center[k++] = Vector2.Lerp(a, b, segment > 0f ? (target - travelled) / segment : 0f);
+                target += step;
+            }
+
+            travelled += segment;
+        }
+
+        for (; k < _count; k++) _center[k] = _center[k - 1];
+        for (var i = 0; i < _count; i++)
+        {
+            var delta = _center[(i + 1) % _count] - _center[(i + _count - 1) % _count];
+            _tangent[i] = delta.normalized;
+            _outward[i] = new Vector2(_tangent[i].y, -_tangent[i].x);
+        }
+    }
+
+    /// <summary>
+    /// Radius of the centre line at each sample, measured over a chord a little longer than a car
+    /// (straights get a large value). Bots and the braking assist turn it into a corner speed.
+    /// </summary>
+    private float[] CornerRadii()
+    {
+        var radii = new float[_count];
+        var span = Mathf.Max(1, Mathf.RoundToInt((IsCircuit ? 0.35f : 0.1f) / (Length / _count)));
+        for (var i = 0; i < _count; i++)
+        {
+            var a = _center[(i - span + _count) % _count];
+            var b = _center[i];
+            var c = _center[(i + span) % _count];
+            var cross = Mathf.Abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+            radii[i] = cross < 1e-7f ? 1000f : Mathf.Min(1000f, (b - a).magnitude * (c - b).magnitude * (c - a).magnitude / (2f * cross));
+        }
+
+        return radii;
+    }
+
+    /// <summary>Centre-line radius at a sample (kerbs, gravel traps and layout checks).</summary>
+    public float RadiusAt(int index) => _radius[(index % _count + _count) % _count];
+
+    /// <summary>
+    /// The fastest speed a car can carry here and still make every corner within the look-ahead,
+    /// given how hard it can corner (lateral m/s²) and brake (m/s²). Used by the computer drivers
+    /// and the braking assist. Corners are taken a little wider than the centre line.
+    /// </summary>
+    public float SpeedLimitAhead(Vector2 position, float lateralGrip, float braking, float lookAhead)
+    {
+        var index = NearestIndex(position);
+        var step = Length / _count;
+        var stride = Mathf.Max(1, Mathf.RoundToInt(0.12f / step));
+        var widen = RoadHalfWidth * 0.6f;
+        var best = float.MaxValue;
+        for (var walked = 0f; walked <= lookAhead; walked += step * stride)
+        {
+            var radius = _radius[(index + Mathf.RoundToInt(walked / step)) % _count] + widen;
+            var corner = lateralGrip * radius;
+            best = Mathf.Min(best, Mathf.Sqrt(corner + 2f * braking * walked));
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -418,6 +553,9 @@ public sealed partial class RaceTrack
         return _center[index] + _outward[index] * lateral;
     }
 
+    /// <summary>Distance to the nearest point of the centre line (works anywhere, also far off the track).</summary>
+    public float DistanceToCenterLine(Vector2 position) => (position - _center[NearestIndex(position)]).magnitude;
+
     /// <summary>Signed distance from the centre line (positive is the outer side).</summary>
     public float LateralOffset(Vector2 position)
     {
@@ -426,31 +564,29 @@ public sealed partial class RaceTrack
     }
 
     /// <summary>
-    /// Keeps a position between the barriers (and on the right side of a loop's lane divider).
-    /// Returns true when an outer barrier was hit; the divider only guides, it does not scrape.
+    /// Keeps a position between the barriers. Returns true when a barrier was hit.
     /// </summary>
     public bool ConstrainToRails(ref Vector2 position, float carHalfWidth)
     {
         var index = NearestIndex(position);
         var lateral = Vector2.Dot(position - _center[index], _outward[index]);
-        var limit = RailOffset - TubeRadius - carHalfWidth;
-        var low = -limit;
-        var high = limit;
-        LoopLanes(position, index, lateral, carHalfWidth, ref low, ref high);
-        if (lateral >= low && lateral <= high) return false;
+        var limit = RailOffset - BarrierRadius - carHalfWidth;
+        if (lateral >= -limit && lateral <= limit) return false;
 
-        var hitRail = lateral > limit || lateral < -limit;
         position = _center[index] + _tangent[index] * Vector2.Dot(position - _center[index], _tangent[index])
-            + _outward[index] * Mathf.Clamp(lateral, low, high);
-        return hitRail;
+            + _outward[index] * Mathf.Clamp(lateral, -limit, limit);
+        return true;
     }
 
     /// <summary>Grid lookup, then a short local search around the cell's answer.</summary>
     private int NearestIndex(Vector2 position)
     {
-        var x = Mathf.Clamp(Mathf.FloorToInt((position.x - _gridOrigin.x) / GridCell), 0, _gridWidth - 1);
-        var z = Mathf.Clamp(Mathf.FloorToInt((position.y - _gridOrigin.y) / GridCell), 0, _gridHeight - 1);
-        var guess = _grid[z * _gridWidth + x];
+        var x = Mathf.Clamp(Mathf.FloorToInt((position.x - _gridOrigin.x) / _gridCell), 0, _gridWidth - 1);
+        var z = Mathf.Clamp(Mathf.FloorToInt((position.y - _gridOrigin.y) / _gridCell), 0, _gridHeight - 1);
+        var slot = z * _gridWidth + x;
+        // Circuits fill cells far from the road on first use.
+        if (_grid[slot] < 0) _grid[slot] = BruteNearest(CellCenter(x, z));
+        var guess = _grid[slot];
         var best = guess;
         var bestDistance = (position - _center[guess]).sqrMagnitude;
         const int window = 8;
@@ -485,25 +621,35 @@ public sealed partial class RaceTrack
     /// Moves the start line (sample 0) to the straightest stretch of the lap: the grid behind it
     /// and the run to the first corner ahead of it are straight, like on a real circuit.
     /// </summary>
-    private void StartOnStraight()
+    private void StartOnStraight(float backDistance, float aheadDistance)
     {
         var step = Length / _count;
-        var back = Mathf.RoundToInt(0.55f / step);   // grid rows behind the line
-        var ahead = Mathf.RoundToInt(0.45f / step);  // gantry and the run to turn one
+        var back = Mathf.RoundToInt(backDistance / step);   // grid rows behind the line
+        var ahead = Mathf.RoundToInt(aheadDistance / step); // gantry and the run to turn one
         var turn = new float[_count];
         for (var i = 0; i < _count; i++)
             turn[i] = Mathf.Abs(Vector2.SignedAngle(_tangent[i], _tangent[(i + 1) % _count]));
 
         var best = 0;
         var bestCost = float.MaxValue;
+        var costs = new float[_count];
         for (var i = 0; i < _count; i++)
         {
             var cost = 0f;
             for (var k = -back; k < ahead; k++) cost += turn[(i + k + _count) % _count];
+            costs[i] = cost;
             if (cost >= bestCost) continue;
             bestCost = cost;
             best = i;
         }
+
+        // On a long straight many spots are equally straight: take the middle one, so the grid
+        // sits well back from the last corner and the run to turn one is long.
+        var from = best;
+        var to = best;
+        while (to - from < _count - 1 && costs[(from - 1 + _count) % _count] <= bestCost + 0.5f) from--;
+        while (to - from < _count - 1 && costs[(to + 1) % _count] <= bestCost + 0.5f) to++;
+        best = (((from + to) / 2) % _count + _count) % _count;
 
         if (best == 0) return;
         Rotate(_center, best);
@@ -557,6 +703,7 @@ public sealed partial class RaceTrack
 
     public GameObject CreateVisual(Transform parent)
     {
+        if (IsCircuit) return CreateCircuitVisual(parent);
         var track = new GameObject("Race Track");
         track.transform.SetParent(parent, false);
         track.AddComponent<MeshFilter>().sharedMesh = GetMesh();
@@ -573,9 +720,7 @@ public sealed partial class RaceTrack
             ProceduralCarFactory.GetMaterial(new Color(0.88f, 0.88f, 0.86f), 0.3f),
             ProceduralCarFactory.GetMaterial(new Color(0.20f, 0.36f, 0.16f), 0.05f, 0f, ProceduralTextures.Fabric, 1f),
             ProceduralCarFactory.GetMaterial(new Color(0.62f, 0.64f, 0.67f), 0.6f, 0.85f),
-            ProceduralCarFactory.GetMaterial(new Color(0.08f, 0.09f, 0.11f), 0.4f),
-            ProceduralCarFactory.GetMaterial(new Color(0.96f, 0.72f, 0.10f), 0.35f),
-            ProceduralCarFactory.GetMaterial(new Color(0.12f, 0.42f, 0.86f), 0.55f)
+            ProceduralCarFactory.GetMaterial(new Color(0.08f, 0.09f, 0.11f), 0.4f)
         };
         return track;
     }
@@ -607,7 +752,6 @@ public sealed partial class RaceTrack
 
         AddStartLine(builder);
         AddGantry(builder);
-        AddStunts(builder);
         _mesh = builder.Build("Race Track " + Layout + " " + Size);
         return _mesh;
     }

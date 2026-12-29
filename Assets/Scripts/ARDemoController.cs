@@ -40,14 +40,15 @@ public sealed partial class ARDemoController : MonoBehaviour
     private bool _arSupported = true;
     private float _scanStartTime;
 
-    // Virtual room
+    // Virtual venue (a full-size circuit)
     private bool _virtualMode;
     private Transform _virtualTable;
-    private VirtualHouse.Info _room;
-    private PhoneViewCamera _phoneView;
-    private enum ViewMode { Phone, Chase, Driver }
-    private ViewMode _view = ViewMode.Phone;
-    private Vector3 _chaseVelocity;
+    private VenueInfo _venue;
+    private enum ViewMode { Tv, Chase, Driver }
+    private ViewMode _view = ViewMode.Chase;
+    private int _tvSpot = -1;
+    private float _chaseHeading;
+    private bool OnCircuit => _virtualMode && RaceTrack.Shared.IsCircuit;
     private bool _snapChaseCamera;
 
     // Play area and round
@@ -83,9 +84,6 @@ public sealed partial class ARDemoController : MonoBehaviour
     // Input
     private float _driveInput;
     private float _steerInput;
-    private float _pinchDistance;
-    private Vector2 _lastLook;
-    private bool _looking;
 
     // Messages
     private string _message = "";
@@ -112,6 +110,7 @@ public sealed partial class ARDemoController : MonoBehaviour
         _anchorManager = FindAnyObjectByType<ARAnchorManager>();
         _depthDetector = FindAnyObjectByType<ARDepthObstacleDetector>();
         _bestTime = GameSettings.BestTime("Race");
+        CircuitArt.ApplyIndoor();
         _keyLight = EnsureSceneLight();
         ConfigureShadows(4f);
         SetAmbient(new Color(0.62f, 0.63f, 0.66f), new Color(0.48f, 0.46f, 0.44f), new Color(0.26f, 0.24f, 0.22f));
@@ -256,34 +255,6 @@ public sealed partial class ARDemoController : MonoBehaviour
             if (_arena == null && !_virtualMode) TryPlaceArena(tap);
             else if (_buildMode) HandleBuildTap(tap);
         }
-
-        // One finger drags the view around; two fingers pinch to zoom (virtual room, phone camera).
-        var count = _ui.FreeFingers(out var a, out var b);
-        if (count < 2) _pinchDistance = 0f;
-        if (count == 0) _looking = false;
-        if (_phoneView == null || _view != ViewMode.Phone || _buildMode || _arena == null) return;
-
-        if (count >= 2)
-        {
-            var distance = (a - b).magnitude;
-            if (_pinchDistance > 0f && distance > 1f)
-                _phoneView.FieldOfView = Mathf.Clamp(_phoneView.FieldOfView * (_pinchDistance / distance), 18f, 70f);
-            _pinchDistance = distance;
-            _looking = false;
-            return;
-        }
-
-        if (count == 1)
-        {
-            if (_looking)
-            {
-                var degreesPerPixel = _phoneView.FieldOfView / Mathf.Max(1f, Screen.height);
-                _phoneView.Drag(-(a - _lastLook) * degreesPerPixel * new Vector2(1f, -1f));
-            }
-
-            _lastLook = a;
-            _looking = true;
-        }
     }
 
     private void ReadDriveInput()
@@ -391,36 +362,39 @@ public sealed partial class ARDemoController : MonoBehaviour
 
     private GameLocation _location;
 
-    /// <summary>Builds (or rebuilds) the virtual location: geometry, camera spots, light and sky.</summary>
+    /// <summary>Builds (or rebuilds) the virtual venue: the circuit, its surroundings, light and sky.</summary>
     private void BuildLocation(GameLocation location)
     {
         if (_virtualTable != null)
         {
             _virtualTable.gameObject.SetActive(false);
             Destroy(_virtualTable.gameObject);
-            VirtualHouse.Release();
+            CircuitVenue.Release();
         }
 
         _location = location;
-        _virtualTable = new GameObject("Virtual " + location).transform;
-        _room = VirtualHouse.Build(_virtualTable, location);
-        _phoneView = new PhoneViewCamera(_room.CameraSpots);
-        _phoneView.FollowRoom(4, Vector3.zero); // the middle zone holds the track and arena
+        _virtualTable = new GameObject("Venue " + location).transform;
+        RaceTrack.Select(CircuitVenue.CircuitOf(location), TrackSize.XL);
+        _venue = CircuitVenue.Build(_virtualTable, location);
+        _tvSpot = -1;
+        var look = _venue.Look;
         if (_arCamera != null)
         {
-            _arCamera.backgroundColor = _room.Background;
-            _arCamera.farClipPlane = _room.FarClip;
+            _arCamera.clearFlags = CameraClearFlags.Skybox;
+            _arCamera.nearClipPlane = 0.02f;
+            _arCamera.farClipPlane = _venue.FarClip;
         }
 
         if (_keyLight != null)
         {
-            _keyLight.transform.rotation = Quaternion.LookRotation(_room.SunDirection);
-            _keyLight.color = _room.SunColor;
-            _keyLight.intensity = _room.SunIntensity;
+            _keyLight.transform.rotation = Quaternion.LookRotation(look.SunDirection);
+            _keyLight.color = look.SunColor;
+            _keyLight.intensity = look.SunIntensity;
         }
 
-        ConfigureShadows(_room.ShadowDistance);
-        SetAmbient(_room.AmbientSky, _room.AmbientEquator, _room.AmbientGround);
+        ConfigureShadows(_venue.ShadowDistance);
+        SetAmbient(look.AmbientSky, look.AmbientEquator, look.AmbientGround);
+        CircuitArt.ApplyOutdoor(look);
     }
 
     private void EnterVirtualMode()
@@ -432,7 +406,7 @@ public sealed partial class ARDemoController : MonoBehaviour
             if (GameSettings.Location != _location)
             {
                 BuildLocation(GameSettings.Location);
-                ApplyTrackChoice(); // the house may need a smaller track than the yard
+                ApplyTrackChoice(); // every venue has its own circuit
                 StartRound();
             }
 
@@ -467,7 +441,6 @@ public sealed partial class ARDemoController : MonoBehaviour
             if (_arCamera.TryGetComponent<ARLightEstimation>(out var estimation)) estimation.enabled = false;
             if (_arCamera.TryGetComponent<ARCameraManager>(out var cameraManager)) cameraManager.enabled = false;
             ARRigSetup.SetPoseDriverEnabled(_arCamera, false);
-            _arCamera.clearFlags = CameraClearFlags.SolidColor;
         }
 
         if (_session != null) _session.enabled = false;
@@ -486,7 +459,7 @@ public sealed partial class ARDemoController : MonoBehaviour
         _net = null;
         Time.timeScale = 1f;
         AudioListener.pause = false;
-        VirtualHouse.Release(); // runtime meshes outlive the scene
+        CircuitVenue.Release(); // runtime meshes outlive the scene
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
@@ -517,13 +490,13 @@ public sealed partial class ARDemoController : MonoBehaviour
         {
             case ARSessionState.NeedsInstall:
             case ARSessionState.Installing:
-                return "Google Play Services for AR is needed. Install it, or play in the virtual room.";
+                return "Google Play Services for AR is needed. Install it, or race on the circuits.";
             case ARSessionState.Unsupported:
-                return "AR is not available on this phone. Play in the virtual room instead.";
+                return "AR is not available on this phone. Race on the circuits instead.";
         }
 
         if (_cameraFrameCount == 0 && Time.unscaledTime - _scanStartTime > ARStartTimeout)
-            return "The AR camera is not starting. Check the camera permission, or play in the virtual room.";
+            return "The AR camera is not starting. Check the camera permission, or race on the circuits.";
         return ScanAdvice();
     }
 
@@ -612,15 +585,11 @@ public sealed partial class ARDemoController : MonoBehaviour
         SetModeVisuals();
     }
 
-    /// <summary>
-    /// Largest track the floor takes. The virtual house's rooms are 5 m square, so its XL tracks drop to L;
-    /// the backyard, the workshop and a real room (the player checks the footprint) take every size.
-    /// </summary>
-    private TrackSize MaxTrackSize => _virtualMode && _location == GameLocation.House ? TrackSize.L : TrackSize.XL;
-
     private void LoadTrackChoice()
     {
-        RaceTrack.Select(GameSettings.Track, GameSettings.TrackSize, MaxTrackSize);
+        // Virtual mode races on the venue's full-size circuit; AR uses the room track picked in TRACKS.
+        if (_virtualMode) RaceTrack.Select(CircuitVenue.CircuitOf(_location), TrackSize.XL);
+        else RaceTrack.Select(GameSettings.Track, GameSettings.TrackSize);
         _arenaShape = GameSettings.Arena;
         _arenaSize = GameSettings.ArenaSize;
     }
@@ -634,60 +603,10 @@ public sealed partial class ARDemoController : MonoBehaviour
         CreateArenaVisuals();
     }
 
-    private GameObject _playMat;
-    private GameLocation _playMatLocation;
-
-    /// <summary>
-    /// Virtual locations: lays a mat under the current track or battle ring, sized to it with a
-    /// border, so the play area always sits neatly on its rug instead of hanging off a fixed one.
-    /// </summary>
-    private void UpdatePlayMat()
-    {
-        if (!_virtualMode || _arena == null || _mode == GameMode.Free)
-        {
-            if (_playMat != null) _playMat.SetActive(false);
-            return;
-        }
-
-        if (_playMat == null || _playMatLocation != _location)
-        {
-            if (_playMat != null) Destroy(_playMat);
-            _playMat = VirtualHouse.CreatePlayMat(_arena, _location);
-            _playMatLocation = _location;
-            if (_playMat == null) return;
-        }
-
-        Vector2 half;
-        Vector2 center;
-        if (_mode == GameMode.Battle)
-        {
-            center = Vector2.zero;
-            half = Vector2.one * (BattleStartRadius + 0.22f);
-        }
-        else
-        {
-            var track = RaceTrack.Shared;
-            var min = new Vector2(float.MaxValue, float.MaxValue);
-            var max = new Vector2(float.MinValue, float.MinValue);
-            foreach (var point in track.CenterLine)
-            {
-                min = Vector2.Min(min, point);
-                max = Vector2.Max(max, point);
-            }
-
-            var border = track.RailOffset + RaceTrack.TubeRadius + 0.16f;
-            center = (min + max) * 0.5f;
-            half = (max - min) * 0.5f + Vector2.one * border;
-        }
-
-        _playMat.SetActive(true);
-        _playMat.transform.localPosition = new Vector3(center.x, 0f, center.y);
-        _playMat.transform.localScale = new Vector3(half.x, 1f, half.y);
-    }
-
     private void SetModeVisuals()
     {
-        if (_trackVisual != null) _trackVisual.SetActive(_mode == GameMode.Race);
+        // A circuit is the venue itself: it stays in view in every mode (battles use the infield).
+        if (_trackVisual != null) _trackVisual.SetActive(_mode == GameMode.Race || OnCircuit);
         if (_battleRing != null) _battleRing.gameObject.SetActive(_mode == GameMode.Battle);
         if (_placedRoot != null) _placedRoot.gameObject.SetActive(_mode == GameMode.Free);
         BattleArena.SetRadius(_battleRing, BattleStartRadius);
@@ -743,8 +662,8 @@ public sealed partial class ARDemoController : MonoBehaviour
     // ------------------------------------------------------------------ camera
 
     /// <summary>
-    /// Virtual room camera: the phone films the car from where the player stands (or a chase
-    /// camera if chosen). In AR the phone itself is the camera.
+    /// Virtual venue cameras: behind the car (default), the driver's seat, or the trackside TV
+    /// camera nearest the car. In AR the phone itself is the camera.
     /// </summary>
     private void LateUpdate()
     {
@@ -752,61 +671,94 @@ public sealed partial class ARDemoController : MonoBehaviour
         if (CaptureCameraLocked) return;
         var car = _player.Root;
         var dt = Time.unscaledDeltaTime;
-
-        if (_view == ViewMode.Phone && _phoneView != null)
-        {
-            // The player stays where they stand until they tap MOVE (FOLLOW when the car left the room).
-            _phoneView.Update(_arCamera.transform, _arCamera, car.position + Vector3.up * 0.04f, dt);
-            return;
-        }
+        var landscape = Screen.width > Screen.height;
+        var cameraTransform = _arCamera.transform;
+        var up = _arena.up;
+        var speed = Mathf.Abs(_player.Speed);
 
         if (_view == ViewMode.Driver)
         {
-            // Roof camera just above the car, looking slightly down the road. The view
+            // Seat camera just above the bonnet, looking slightly down the road. The view
             // follows the shell, so it leans with body roll and rocks after bumps.
             // Vertical FOV: wide enough in portrait, not fish-eyed in landscape.
-            _arCamera.fieldOfView = Screen.width > Screen.height ? 58f : 80f;
+            _arCamera.fieldOfView = (landscape ? 54f : 76f) + 6f * Mathf.Clamp01(speed / 2.5f);
             var eyeAnchor = _player.Rig != null ? _player.Rig.Body : car;
             var eyeLocal = KenneyCarModel.EyeInBody(_player.Spec.Body);
             var eye = eyeAnchor.TransformPoint(eyeLocal);
-            var look = eyeAnchor.rotation * Quaternion.Euler(5f, 0f, 0f);
-            var eyeTransform = _arCamera.transform;
-            eyeTransform.position = eye;
-            eyeTransform.rotation = _snapChaseCamera ? look : Quaternion.Slerp(eyeTransform.rotation, look, 1f - Mathf.Exp(-22f * dt));
+            var look = eyeAnchor.rotation * Quaternion.Euler(4f, 0f, 0f);
+            cameraTransform.position = eye;
+            cameraTransform.rotation = _snapChaseCamera ? look : Quaternion.Slerp(cameraTransform.rotation, look, 1f - Mathf.Exp(-22f * dt));
             _snapChaseCamera = false;
             return;
         }
 
-        if (Mathf.Abs(_arCamera.fieldOfView - 60f) > 0.01f) _arCamera.fieldOfView = 60f;
-        var forward2 = CarCollision.Forward(_player.Heading);
+        if (_view == ViewMode.Tv && _venue != null && _venue.TvSpots.Count > 0)
+        {
+            UpdateTvCamera(car.position + up * 0.025f, dt);
+            return;
+        }
+
+        // Chase camera: fixed behind and above the car along its (smoothed) heading, like the
+        // TV-style chase view of a racing game. It does not lag in distance, so the car stays
+        // the same size on screen at 250 km/h; it swings round a little later than the car.
+        var heading = _player.Heading;
+        _chaseHeading = _snapChaseCamera ? heading : Mathf.LerpAngle(_chaseHeading, heading, 1f - Mathf.Exp(-6.5f * dt));
+        _snapChaseCamera = false;
+        var forward2 = CarCollision.Forward(_chaseHeading);
         var forward = _arena.TransformDirection(new Vector3(forward2.x, 0f, forward2.y));
-        var up = _arena.up;
-        // Closer for the smaller in-game cars, but not by the full factor: a little more road stays in view.
-        var chase = Mathf.Lerp(1f, CarCatalog.GameScale, 0.6f);
-        var desiredPosition = car.position - forward * (0.56f * chase) + up * (0.40f * chase);
-        if (_room != null)
+        // Bigger cars (vans, pickups) sit the camera a little further back and higher.
+        var size = Mathf.Clamp(_player.Spec.HalfLength / 0.084f, 0.85f, 1.35f);
+        var pace = Mathf.Clamp01(speed / 2.5f);
+        var position = car.position - forward * ((0.40f + 0.04f * pace) * size) + up * (0.135f * size);
+        var lookTarget = car.position + forward * (0.34f * size) + up * (0.035f * size);
+        _arCamera.fieldOfView = (landscape ? 58f : 76f) + 8f * pace;
+        cameraTransform.position = position;
+        cameraTransform.rotation = Quaternion.LookRotation(lookTarget - position, up);
+    }
+
+    /// <summary>
+    /// Trackside TV camera: the camera nearest the car follows it with a long lens and cuts to
+    /// the next one when the car is clearly closer to it.
+    /// </summary>
+    private void UpdateTvCamera(Vector3 target, float dt)
+    {
+        var spots = _venue.TvSpots;
+        var best = 0;
+        var bestDistance = float.MaxValue;
+        for (var i = 0; i < spots.Count; i++)
         {
-            // Keep the chase camera inside the walls of the room the car is in.
-            var roomRect = _room.RoomRect(_room.RoomAt(_player.Position));
-            desiredPosition.x = Mathf.Clamp(desiredPosition.x, roomRect.xMin + 0.15f, roomRect.xMax - 0.15f);
-            desiredPosition.z = Mathf.Clamp(desiredPosition.z, roomRect.yMin + 0.15f, roomRect.yMax - 0.15f);
+            var d = (spots[i] - target).sqrMagnitude;
+            if (d < bestDistance) { bestDistance = d; best = i; }
         }
 
-        var lookTarget = car.position + forward * (0.3f * chase);
-        var cameraTransform = _arCamera.transform;
-        if (_snapChaseCamera)
+        var cut = _snapChaseCamera || _tvSpot < 0 || _tvSpot >= spots.Count;
+        if (!cut)
         {
-            _snapChaseCamera = false;
-            _chaseVelocity = Vector3.zero;
-            cameraTransform.position = desiredPosition;
-            cameraTransform.rotation = Quaternion.LookRotation(lookTarget - desiredPosition, up);
+            var current = (spots[_tvSpot] - target).sqrMagnitude;
+            cut = best != _tvSpot && (bestDistance < current * 0.45f || current > 16f);
+        }
+
+        if (cut) _tvSpot = best;
+        _snapChaseCamera = false;
+        var eye = spots[_tvSpot];
+        var toCar = target - eye;
+        var distance = Mathf.Max(0.2f, toCar.magnitude);
+        // Zoom so about a metre of track (six car lengths) fills the frame height.
+        var wanted = Mathf.Clamp(2f * Mathf.Atan(0.55f / distance) * Mathf.Rad2Deg, 9f, 55f);
+        var cameraTransform = _arCamera.transform;
+        var rotation = Quaternion.LookRotation(toCar, Vector3.up);
+        if (cut)
+        {
+            cameraTransform.position = eye;
+            cameraTransform.rotation = rotation;
+            _arCamera.fieldOfView = wanted;
             return;
         }
 
-        cameraTransform.position = Vector3.SmoothDamp(cameraTransform.position, desiredPosition, ref _chaseVelocity, 0.28f,
-            Mathf.Infinity, Mathf.Max(dt, 0.0001f));
-        var targetRotation = Quaternion.LookRotation(lookTarget - cameraTransform.position, up);
-        cameraTransform.rotation = Quaternion.Slerp(cameraTransform.rotation, targetRotation, 1f - Mathf.Exp(-8f * dt));
+        var follow = 1f - Mathf.Exp(-9f * dt);
+        cameraTransform.position = eye;
+        cameraTransform.rotation = Quaternion.Slerp(cameraTransform.rotation, rotation, follow);
+        _arCamera.fieldOfView = Mathf.Lerp(_arCamera.fieldOfView, wanted, follow);
     }
 
     // ------------------------------------------------------------------ building
@@ -818,7 +770,7 @@ public sealed partial class ARDemoController : MonoBehaviour
     }
 
     private string FreeDriveMessage() => _virtualMode
-        ? "Free drive. Turn your phone to follow the car. Collect the coins!"
+        ? "Free practice. Learn the circuit: brake before the corners, collect coins on the racing line."
         : "Free drive. Real objects (orange squares) stop the car; SCAN OFF turns that off. BUILD adds cones, tyres and walls.";
 
     /// <summary>Screen tap in build mode: remove the obstacle under the finger or place a new one.</summary>
@@ -905,10 +857,10 @@ public sealed partial class ARDemoController : MonoBehaviour
                 Accumulate(CarCollision.Overlap(position, heading, halfWidth, halfLength, _placed[i], out var n, out var d), n, d);
         }
 
-        if (_room != null)
+        if (_venue != null)
         {
-            for (var i = 0; i < _room.Obstacles.Count; i++)
-                Accumulate(CarCollision.Overlap(position, heading, halfWidth, halfLength, _room.Obstacles[i], out var n, out var d), n, d);
+            for (var i = 0; i < _venue.Obstacles.Count; i++)
+                Accumulate(CarCollision.Overlap(position, heading, halfWidth, halfLength, _venue.Obstacles[i], out var n, out var d), n, d);
         }
 
         // Real things only matter in free drive: races and battles have their own track or ring.

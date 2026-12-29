@@ -25,6 +25,9 @@ public sealed partial class ARDemoController
         public float Speed;
         public float Drive;
         public float Steer;
+        public float Brake;         // circuits: brake pedal 0-1 (computer drivers and the brake assist)
+        public int RailHits;        // barrier contacts this round (test runs)
+        public bool OnRail;
         public Vector2 Knock;
         public float Fall;
         public bool Out;
@@ -33,17 +36,10 @@ public sealed partial class ARDemoController
         public float HitCooldown;          // battle: no new damage before this time (one crash, one hit)
         public float BoostUntil;
 
-        // Race stunts (see ARDemoController.Stunts).
-        public float Height;              // above the floor: on a ramp, in the air or in a loop
-        public float Pitch;               // nose-up degrees (ramp slope, flight, angle round a loop)
-        public float Spin;                // trick spin in the air, degrees on top of Heading
-        public bool Airborne;
-        public float VSpeed;
-        public float AirTime;
-        public TrackStunt Loop;           // the loop the car is riding, or null
-        public float LoopAngle;
-        public float LoopEntrySpeed;
-        public float LoopLane;
+        // Body pose sent to guests (kept for the network format; always level on flat tracks).
+        public float Height;
+        public float Pitch;
+        public float Spin;
 
         public float Laps;
         public float LastProgress;
@@ -81,7 +77,7 @@ public sealed partial class ARDemoController
 
     // Free drive: the car is quicker than on the track and roams the room.
     // CPU rivals by level (catalogue indices): easy = slow stock cars, hard = the fast ones, tuned.
-    private static readonly int[][] BotCars = { new[] { 0, 5, 4, 1 }, new[] { 1, 4, 2, 0, 5, 3 }, new[] { 3, 2, 1, 4 } };
+    private static readonly int[][] BotCars = { new[] { 5, 4, 1, 2 }, new[] { 1, 4, 2, 5, 3 }, new[] { 3, 2, 1, 4 } };
     private static readonly int[] BotTuneLevel = { 0, 1, 2 };
     // How hard the computer drives at each level (share of its car's pace).
     private static readonly float[] BotPace = { 0.90f, 0.95f, 0.99f };
@@ -90,6 +86,24 @@ public sealed partial class ARDemoController
     // Battle rings are small: a little slower than on the track keeps the shoving readable.
     private const float BattleSpeedMultiplier = 0.85f;
     private const int FreeCoinCount = 8;
+
+    // Full-size circuits (virtual mode), cars at 1:25.7. Speeds are game m/s (x92.5 = km/h).
+    // Cars run about 1.9x their room-track pace, pull like road cars instead of RC motors and
+    // corner on tyre grip: into a bend too fast and the car runs wide onto the grass.
+    private const float CircuitSpeedMultiplier = 1.9f;
+    private const float CircuitAccelScale = 0.12f;
+    private const float CircuitBraking = 1.5f;
+    private const float CircuitCoast = 0.22f;
+    private const float CircuitBoost = 1.15f;
+    private const float KmhPerSpeed = 3.6f * RaceTrack.WorldScale;
+    /// <summary>Race and free drive on a circuit use the full-size car physics; battles keep the arena feel.</summary>
+    private bool CircuitPhysics => OnCircuit && _mode != GameMode.Battle;
+
+    /// <summary>Sideways acceleration the tyres hold (game m/s²): about 2.5 g for a sports car.</summary>
+    private static float LateralGrip(CarSpec spec, bool onRoad) => (0.55f + 0.04f * spec.Grip) * (onRoad ? 1f : 0.7f);
+
+    /// <summary>Distance needed to brake from this speed to a stop, plus a margin (game m).</summary>
+    private static float BrakeLookAhead(float speed) => Mathf.Min(4.5f, speed * speed / (2f * CircuitBraking) + 0.35f);
 
     // Push-out battle: last car in the shrinking ring scores; first to three wins.
     private const int BattleWinsNeeded = 3;
@@ -117,7 +131,8 @@ public sealed partial class ARDemoController
     private int _lastCountdownBeep;
 
     private bool IsSimulating => !IsClient;
-    private float SpeedScale => _mode == GameMode.Free ? FreeSpeedMultiplier : _mode == GameMode.Battle ? BattleSpeedMultiplier : 1f;
+    private float SpeedScale => CircuitPhysics ? CircuitSpeedMultiplier
+        : _mode == GameMode.Free ? FreeSpeedMultiplier : _mode == GameMode.Battle ? BattleSpeedMultiplier : 1f;
 
     // ------------------------------------------------------------------ rounds
 
@@ -128,7 +143,6 @@ public sealed partial class ARDemoController
         _roundRoot = new GameObject("Round").transform;
         _roundRoot.SetParent(_arena, false);
         UpdateBounds();
-        UpdatePlayMat();
         _raceTime = 0f;
         _goFlashUntil = 0f;
         _knockoutUntil = 0f;
@@ -176,12 +190,12 @@ public sealed partial class ARDemoController
 
             CreateRaceCoins();
             _state = GameState.Ready;
-            SetMessage(LapCount + " laps. Jump the ramps and steer in the air to spin, land straight for coins. " + GoHint + ".");
+            SetMessage(LapCount + " laps. Brake before the corners and stay on the asphalt: grass and gravel slow you down. " + GoHint + ".");
         }
 
         foreach (var car in _cars) ApplyTransform(car);
         _snapChaseCamera = true;
-        _phoneView?.Recenter();
+        _tvSpot = -1;
     }
 
     private void ClearRound()
@@ -262,28 +276,38 @@ public sealed partial class ARDemoController
         _cars.Remove(car);
     }
 
-    /// <summary>Where the car may drive: the room in VR, the depth map area in AR free drive, else the arena.</summary>
+    /// <summary>Where the car may drive: the circuit or room track, the ring, the depth map area in AR free drive.</summary>
     private void UpdateBounds()
     {
-        if (_mode == GameMode.Race)
+        if (_mode == GameMode.Race || (_mode == GameMode.Free && OnCircuit))
             _bounds = RaceTrack.Shared.Bounds;
         else if (_mode == GameMode.Battle)
         {
             var edge = BattleStartRadius * 1.3f;
             _bounds = Rect.MinMaxRect(-edge, -edge, edge, edge);
         }
-        else if (_room != null)
-            _bounds = _room.Bounds;
         else
             _bounds = Rect.MinMaxRect(-FreeARHalfExtent, -FreeARHalfExtent, FreeARHalfExtent, FreeARHalfExtent);
     }
 
-    /// <summary>Free drive: the buggy faces away from the phone; coins are scattered around the room.</summary>
+    /// <summary>
+    /// Free drive. On a circuit: practice from pole with coins along the lap. In AR the car faces
+    /// away from the phone and coins are scattered around the tapped spot.
+    /// </summary>
     private void PlaceFreeDrive()
     {
-        _player.Position = _virtualMode ? new Vector2(0f, -0.5f) : Vector2.zero;
+        if (OnCircuit)
+        {
+            var track = RaceTrack.Shared;
+            _player.Position = track.GridPosition(0);
+            _player.Heading = track.StartHeading;
+            CreateRaceCoins();
+            return;
+        }
+
+        _player.Position = Vector2.zero;
         _player.Heading = 0f;
-        if (!_virtualMode && _arCamera != null)
+        if (_arCamera != null)
         {
             var forward = _arena.InverseTransformDirection(_arCamera.transform.forward);
             if (forward.x * forward.x + forward.z * forward.z > 0.0001f)
@@ -291,22 +315,10 @@ public sealed partial class ARDemoController
         }
 
         var random = new System.Random();
-        // In the house coins are spread through every room; in AR around the tapped spot.
-        var count = _room != null ? 18 : FreeCoinCount;
-        for (var attempt = 0; attempt < 400 && _coins.Count < count; attempt++)
+        for (var attempt = 0; attempt < 400 && _coins.Count < FreeCoinCount; attempt++)
         {
-            Vector2 point;
-            if (_room != null)
-            {
-                point = new Vector2(Mathf.Lerp(_room.Bounds.xMin, _room.Bounds.xMax, (float)random.NextDouble()),
-                    Mathf.Lerp(_room.Bounds.yMin, _room.Bounds.yMax, (float)random.NextDouble()));
-            }
-            else
-            {
-                var angle = (float)random.NextDouble() * Mathf.PI * 2f;
-                point = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (Mathf.Sqrt((float)random.NextDouble()) * 1.3f);
-            }
-
+            var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            var point = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (Mathf.Sqrt((float)random.NextDouble()) * 1.3f);
             if (IsGoodCoinSpot(point)) AddCoin(point);
         }
     }
@@ -319,9 +331,6 @@ public sealed partial class ARDemoController
             if ((new Vector2(coin.localPosition.x, coin.localPosition.z) - point).magnitude < 0.3f) return false;
         foreach (var obstacle in _placed)
             if (obstacle.Contains(point, 0.12f)) return false;
-        if (_room != null)
-            foreach (var obstacle in _room.Obstacles)
-                if (obstacle.Contains(point, 0.12f)) return false;
         return _depthDetector == null || !_depthDetector.IsSolid(point);
     }
 
@@ -329,14 +338,15 @@ public sealed partial class ARDemoController
     private void CreateRaceCoins()
     {
         _coinLayout.Clear();
-        // About one coin every 2 m of road: long tracks get more (at most 12, the state packet carries 16).
-        var count = Mathf.Clamp(Mathf.RoundToInt(RaceTrack.Shared.Length / 2.2f), CoinCount, 12);
+        var track = RaceTrack.Shared;
+        // Room tracks: about one coin every 2 m of road. Circuits: a coin every 8 game metres
+        // (200 m real). At most 12: the state packet carries 16.
+        var count = track.IsCircuit ? 12 : Mathf.Clamp(Mathf.RoundToInt(track.Length / 2.2f), CoinCount, 12);
+        var spread = track.IsCircuit ? track.RoadHalfWidth * 0.45f : 0.07f;
         for (var i = 0; i < count; i++)
         {
             var lapFraction = (i + 0.5f) / count;
-            // Not on a ramp or in a loop: slide the coin on past the stunt.
-            for (var k = 0; k < 20 && RaceTrack.Shared.InStuntZone(lapFraction); k++) lapFraction += 0.01f;
-            _coinLayout.Add(RaceTrack.Shared.PointAt(lapFraction, Mathf.Sin(i * 2.3f + 0.7f) * 0.07f));
+            _coinLayout.Add(track.PointAt(lapFraction, Mathf.Sin(i * 2.3f + 0.7f) * spread));
         }
 
         foreach (var point in _coinLayout) AddCoin(point);
@@ -388,6 +398,7 @@ public sealed partial class ARDemoController
         var canDrive = _state == GameState.Racing && _knockoutUntil <= 0f;
         foreach (var car in _cars)
         {
+            car.Brake = 0f;
             if (!canDrive || car.Out || car.Fall > 0f)
             {
                 car.Drive = 0f;
@@ -401,6 +412,7 @@ public sealed partial class ARDemoController
             {
                 car.Drive = _buildMode || _screen != UiScreen.Game ? 0f : _driveInput;
                 car.Steer = _buildMode || _screen != UiScreen.Game ? 0f : _steerInput;
+                car.Brake = BrakeAssist(car);
             }
             else if (car.IsBot)
             {
@@ -411,6 +423,7 @@ public sealed partial class ARDemoController
                 var peer = _net?.FindPeer(car.Id);
                 car.Drive = peer != null ? Mathf.Clamp(peer.Drive, ReverseInput, 1f) : 0f;
                 car.Steer = peer != null ? peer.Steer : 0f;
+                car.Brake = BrakeAssist(car);
             }
 
             if (car.Finished && _mode == GameMode.Race && !car.IsBot)
@@ -438,6 +451,14 @@ public sealed partial class ARDemoController
 
     private void UpdateCarVisuals(float dt)
     {
+        // Circuit start lights: one red light per 0.6 s of the countdown, all out at GO.
+        if (OnCircuit)
+        {
+            var lit = _mode == GameMode.Race && _state == GameState.Countdown
+                ? Mathf.Clamp(Mathf.FloorToInt((CountdownSeconds - _countdown) / 0.6f) + 1, 1, 5) : 0;
+            RaceTrack.Shared.SetStartLights(lit);
+        }
+
         var paused = _screen == UiScreen.Pause && !IsOnline;
         foreach (var car in _cars)
         {
@@ -685,11 +706,16 @@ public sealed partial class ARDemoController
             return;
         }
 
+        var track = RaceTrack.Shared;
+        if (CircuitPhysics)
+        {
+            CircuitBotInput(car, track, out drive, out steer);
+            return;
+        }
+
         // Racing line follower with a personal lane, easing off in corners and rubber-banding
         // against the leading player so races stay close.
-        var track = RaceTrack.Shared;
         var lane = Mathf.Sin(_raceTime * 0.45f + car.Id * 1.7f) * track.RoadHalfWidth * 0.45f;
-        if (track.LoopLaneFor(car.Position, out var loopLane)) lane = loopLane;
         var targetPoint = track.PointAt(track.Progress(car.Position) + 0.055f, lane);
         var toTarget = targetPoint - car.Position;
         steer = Mathf.Clamp(Mathf.DeltaAngle(car.Heading, Mathf.Atan2(toTarget.x, toTarget.y) * Mathf.Rad2Deg) / 20f, -1f, 1f);
@@ -705,6 +731,56 @@ public sealed partial class ARDemoController
         drive = car.Finished ? 0.4f : skill * (1f - 0.35f * Mathf.Abs(steer));
     }
 
+    /// <summary>
+    /// Computer driver on a full-size circuit: aims a speed-dependent distance down the road on
+    /// its own lane and brakes in time for every corner, like a driver who knows the track.
+    /// </summary>
+    private void CircuitBotInput(Car car, RaceTrack track, out float drive, out float steer)
+    {
+        var speed = Mathf.Max(0f, car.Speed);
+        var aim = Mathf.Clamp(0.5f + 0.32f * speed, 0.5f, 1.4f);
+        var lane = Mathf.Sin(_raceTime * 0.21f + car.Id * 1.7f) * track.RoadHalfWidth * 0.3f;
+        var targetPoint = track.PointAt(track.Progress(car.Position) + aim / track.Length, lane);
+        var toTarget = targetPoint - car.Position;
+        steer = Mathf.Clamp(Mathf.DeltaAngle(car.Heading, Mathf.Atan2(toTarget.x, toTarget.y) * Mathf.Rad2Deg) / 12f, -1f, 1f);
+
+        var leadingHuman = -1f;
+        foreach (var other in _cars)
+            if (!other.IsBot) leadingHuman = Mathf.Max(leadingHuman, other.Laps);
+        var skill = BotPace[GameSettings.Difficulty] + (car.Id % 3) * 0.012f;
+        if (car.Laps - leadingHuman > 0.35f) skill *= 0.95f;
+        if (car.Finished) skill = 0.45f;
+
+        var top = car.Spec.TopSpeed * SpeedScale;
+        var limit = track.SpeedLimitAhead(car.Position, LateralGrip(car.Spec, true), CircuitBraking * 0.8f, BrakeLookAhead(speed));
+        var wanted = Mathf.Min(top, limit) * skill;
+        if (speed > wanted + 0.03f)
+        {
+            drive = 0f;
+            car.Brake = Mathf.Clamp01((speed - wanted) / 0.18f);
+        }
+        else
+        {
+            drive = Mathf.Clamp01(wanted / Mathf.Max(0.01f, top) + 0.02f);
+        }
+    }
+
+    /// <summary>
+    /// Brake assist (circuits, on by default in SETTINGS): brakes for the corner ahead when the
+    /// car comes in too fast, so a new player can hold GO and still make the turn.
+    /// </summary>
+    private float BrakeAssist(Car car)
+    {
+        if (!CircuitPhysics || !GameSettings.BrakeAssist || car.Speed < 0.4f || car.Drive < 0f) return 0f;
+        var track = RaceTrack.Shared;
+        // Only when driving the right way round.
+        var along = Vector2.Dot(CarCollision.Forward(car.Heading), track.TangentAt(track.NearestSample(car.Position)));
+        if (along < 0.5f) return 0f;
+        var limit = track.SpeedLimitAhead(car.Position, LateralGrip(car.Spec, true) * 1.05f, CircuitBraking * 0.85f, BrakeLookAhead(car.Speed));
+        var over = car.Speed - limit;
+        return over <= 0.02f ? 0f : Mathf.Clamp01(over / 0.25f);
+    }
+
     // ------------------------------------------------------------------ driving
 
     private void DriveCar(Car car, float dt)
@@ -715,14 +791,13 @@ public sealed partial class ARDemoController
             return;
         }
 
-        if (_mode == GameMode.Race && StuntStep(car, dt)) return;
-
         var start = car.Position;
         var startHeading = car.Heading;
         var position = start;
         var heading = startHeading;
-        var boost = (Time.time < car.BoostUntil ? BoostMultiplier : 1f) * SpeedScale;
-        StepCar(car, ref position, ref heading, boost, dt, _mode == GameMode.Race);
+        var boost = (Time.time < car.BoostUntil ? (CircuitPhysics ? CircuitBoost : BoostMultiplier) : 1f) * SpeedScale;
+        // Circuits keep every car between the barriers, also in free practice.
+        StepCar(car, ref position, ref heading, boost, dt, _mode == GameMode.Race || CircuitPhysics);
         if (_mode == GameMode.Battle)
             ApplyKnock(car, ref position, dt);
 
@@ -732,7 +807,6 @@ public sealed partial class ARDemoController
 
         car.Position = position;
         car.Heading = heading;
-        if (_mode == GameMode.Race) StuntsAfterStep(car, start);
     }
 
     private void ResolveWorldCollision(Car car, Vector2 start, float startHeading, ref Vector2 position, ref float heading, float dt)
@@ -788,24 +862,35 @@ public sealed partial class ARDemoController
     private void StepCar(Car car, ref Vector2 position, ref float heading, float speedMultiplier, float dt, bool onTrack)
     {
         var spec = car.Spec;
-        var onRoad = !onTrack
-            || Mathf.Abs(RaceTrack.Shared.LateralOffset(position)) <= RaceTrack.Shared.RoadHalfWidth + 0.016f;
-        var topSpeed = spec.TopSpeed * speedMultiplier * (onRoad ? 1f : spec.OffRoad);
-        var targetSpeed = car.Drive * topSpeed;
-        float rate;
-        if (Mathf.Abs(targetSpeed) < 0.001f)
-            rate = RollingFriction;
-        else if (Mathf.Abs(car.Speed) > 0.01f && Mathf.Sign(targetSpeed) != Mathf.Sign(car.Speed))
-            rate = Braking;
+        var circuit = CircuitPhysics;
+        bool onRoad;
+        if (!onTrack) onRoad = true;
+        else if (circuit) onRoad = RaceTrack.Shared.OnRoadSurface(position, spec.HalfWidth * 0.5f);
+        else onRoad = Mathf.Abs(RaceTrack.Shared.LateralOffset(position)) <= RaceTrack.Shared.RoadHalfWidth + 0.016f;
+
+        if (circuit)
+        {
+            CircuitSpeed(car, speedMultiplier, onRoad, dt);
+        }
         else
         {
-            // Electric-motor pull: hardest off the line, tapering towards top speed.
-            var pace = Mathf.Clamp01(Mathf.Abs(car.Speed) / Mathf.Max(0.01f, topSpeed));
-            rate = spec.Acceleration * Mathf.Max(1f, speedMultiplier * 0.8f) * Mathf.Lerp(1.45f, 0.55f, pace);
+            var topSpeed = spec.TopSpeed * speedMultiplier * (onRoad ? 1f : spec.OffRoad);
+            var targetSpeed = car.Drive * topSpeed;
+            float rate;
+            if (Mathf.Abs(targetSpeed) < 0.001f)
+                rate = RollingFriction;
+            else if (Mathf.Abs(car.Speed) > 0.01f && Mathf.Sign(targetSpeed) != Mathf.Sign(car.Speed))
+                rate = Braking;
+            else
+            {
+                // Electric-motor pull: hardest off the line, tapering towards top speed.
+                var pace = Mathf.Clamp01(Mathf.Abs(car.Speed) / Mathf.Max(0.01f, topSpeed));
+                rate = spec.Acceleration * Mathf.Max(1f, speedMultiplier * 0.8f) * Mathf.Lerp(1.45f, 0.55f, pace);
+            }
+            car.Speed = Mathf.MoveTowards(car.Speed, targetSpeed, rate * dt);
         }
-        car.Speed = Mathf.MoveTowards(car.Speed, targetSpeed, rate * dt);
 
-        if (Mathf.Abs(car.Speed) < 0.0005f && Mathf.Abs(targetSpeed) < 0.001f && Mathf.Abs(car.Lateral) < 0.0005f)
+        if (Mathf.Abs(car.Speed) < 0.0005f && Mathf.Abs(car.Drive) < 0.001f && Mathf.Abs(car.Lateral) < 0.0005f)
         {
             car.Speed = 0f;
             car.Lateral = 0f;
@@ -814,8 +899,20 @@ public sealed partial class ARDemoController
 
         // Steering: authority grows with speed, flips in reverse, eases off at very high speed.
         var steerAuthority = Mathf.Clamp01(Mathf.Abs(car.Speed) / FullSteerSpeed) * Mathf.Sign(car.Speed);
-        var highSpeedEase = Mathf.Lerp(1f, 0.72f, Mathf.Clamp01((Mathf.Abs(car.Speed) - MaxSpeed) / MaxSpeed));
-        var turn = car.Steer * spec.TurnRate * steerAuthority * highSpeedEase * dt;
+        float turn;
+        if (circuit)
+        {
+            // Tyres decide how hard the car turns: full lock is the most the grip holds at this
+            // speed (yaw rate = sideways grip / speed). Faster than the corner allows, it runs wide.
+            var gripYaw = LateralGrip(spec, onRoad) / Mathf.Max(0.05f, Mathf.Abs(car.Speed)) * Mathf.Rad2Deg;
+            var yaw = Mathf.Min(spec.TurnRate * Mathf.Abs(steerAuthority), gripYaw * 1.08f);
+            turn = car.Steer * yaw * Mathf.Sign(car.Speed) * dt;
+        }
+        else
+        {
+            var highSpeedEase = Mathf.Lerp(1f, 0.72f, Mathf.Clamp01((Mathf.Abs(car.Speed) - MaxSpeed) / MaxSpeed));
+            turn = car.Steer * spec.TurnRate * steerAuthority * highSpeedEase * dt;
+        }
 
         // Carry the velocity into the rotated frame: some forward speed becomes slide.
         if (Mathf.Abs(turn) > 0.0001f)
@@ -830,7 +927,7 @@ public sealed partial class ARDemoController
             heading += turn;
         }
 
-        var speedRatio = Mathf.Clamp01(Mathf.Abs(car.Speed) / Mathf.Max(0.01f, spec.TopSpeed));
+        var speedRatio = Mathf.Clamp01(Mathf.Abs(car.Speed) / Mathf.Max(0.01f, spec.TopSpeed * (circuit ? CircuitSpeedMultiplier : 1f)));
         var looseness = spec.Drift * Mathf.Clamp01((speedRatio - 0.55f) / 0.45f) * Mathf.Abs(car.Steer);
         var grip = spec.Grip * (onRoad ? 1f : 0.7f) * (1f - 0.75f * looseness);
         car.Lateral *= Mathf.Exp(-grip * dt);
@@ -840,13 +937,16 @@ public sealed partial class ARDemoController
         position += (CarCollision.Forward(heading) * car.Speed + CarCollision.Right(heading) * car.Lateral) * dt;
         if (onTrack && RaceTrack.Shared.ConstrainToRails(ref position, spec.HalfWidth))
         {
+            if (!car.OnRail) car.RailHits++;
+            car.OnRail = true;
             // Scraping the barrier fast wears the car (about 1.5 % per second).
-            if (car.IsLocal && Mathf.Abs(car.Speed) > 0.45f) _roundWear += 1.5f * dt;
+            if (car.IsLocal && Mathf.Abs(car.Speed) > (circuit ? 0.9f : 0.45f)) _roundWear += 1.5f * dt;
             // Scrape along the barrier, but keep enough speed to steer back onto the road.
             var scrapeSpeed = Mathf.Sign(car.Speed) * Mathf.Min(Mathf.Abs(car.Speed), spec.TopSpeed * 0.4f);
             car.Speed = Mathf.MoveTowards(car.Speed, scrapeSpeed, 2.5f * dt);
             car.Lateral *= 0.5f;
         }
+        else car.OnRail = false;
 
         var clamped = ClampInsideArena(car, position, heading);
         if ((clamped - position).sqrMagnitude > 0.0000001f && _mode == GameMode.Free)
@@ -856,6 +956,52 @@ public sealed partial class ARDemoController
         }
 
         position = clamped;
+    }
+
+    /// <summary>
+    /// Full-size circuits: a road car's pull (strong low down, fading towards top speed), real
+    /// brakes on BACK or the brake pedal, engine braking when lifting off, and grass that drags.
+    /// </summary>
+    private static void CircuitSpeed(Car car, float speedMultiplier, bool onRoad, float dt)
+    {
+        var spec = car.Spec;
+        var offRoad = Mathf.Lerp(0.45f, 0.75f, spec.OffRoad);
+        var topSpeed = spec.TopSpeed * speedMultiplier * (onRoad ? 1f : offRoad);
+        var speed = car.Speed;
+        float target;
+        float rate;
+        if (car.Brake > 0.01f && speed > 0f)
+        {
+            target = 0f;
+            rate = CircuitBraking * car.Brake;
+        }
+        else if (car.Drive < -0.01f && speed > 0.02f)
+        {
+            target = 0f; // BACK while rolling forwards is the brake pedal
+            rate = CircuitBraking;
+        }
+        else if (car.Drive < -0.01f)
+        {
+            target = car.Drive * Mathf.Min(0.7f, topSpeed * 0.3f);
+            rate = speed > 0.02f ? CircuitBraking : 0.45f;
+        }
+        else
+        {
+            target = car.Drive * topSpeed;
+            if (speed > target + 0.001f)
+                rate = onRoad ? CircuitCoast + 0.25f * (1f - car.Drive) : 1.1f;
+            else if (speed < -0.01f)
+                rate = CircuitBraking;
+            else
+            {
+                var pace = Mathf.Clamp01(speed / Mathf.Max(0.01f, topSpeed));
+                rate = spec.Acceleration * CircuitAccelScale * Mathf.Lerp(1.5f, 0.35f, pace) * (onRoad ? 1f : 0.6f);
+            }
+        }
+
+        if (Mathf.Abs(target) < 0.001f && Mathf.Abs(car.Drive) < 0.01f && car.Brake <= 0.01f)
+            rate = Mathf.Max(rate, onRoad ? CircuitCoast : 1.1f);
+        car.Speed = Mathf.MoveTowards(speed, target, rate * dt);
     }
 
     /// <summary>Knock-back from hits slides a car and fades out quickly.</summary>
@@ -892,7 +1038,7 @@ public sealed partial class ARDemoController
 
     private void ResolveContact(Car a, Car b)
     {
-        if (a.Fall > 0f || b.Fall > 0f || ApartInHeight(a, b)) return;
+        if (a.Fall > 0f || b.Fall > 0f) return;
         var delta = b.Position - a.Position;
         var distance = delta.magnitude;
         var contact = ContactRadius(a) + ContactRadius(b);

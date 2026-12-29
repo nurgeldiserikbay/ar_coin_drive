@@ -7,7 +7,7 @@ using UnityEngine;
 /// Checks every track layout and size: two parts of the track that are not neighbours must be far
 /// enough apart that their barriers (road + curb + turf + foam tube on each side) do not overlap.
 /// Also writes a top-view picture of each track to build/tracks (road grey, tight corners red,
-/// start line white, stunts yellow) for reviewing the layouts.
+/// start line white) for reviewing the layouts.
 /// Run from the menu or in batch mode with -executeMethod TrackLayoutCheck.Run.
 /// </summary>
 public static class TrackLayoutCheck
@@ -24,14 +24,12 @@ public static class TrackLayoutCheck
                 if (size < RaceTrack.MinSize(layout)) continue;
                 var track = RaceTrack.Get(layout, size);
                 // Each side needs RailOffset plus the tube; keep 2 cm of floor between the two tubes.
-                var needed = 2f * (track.RailOffset + RaceTrack.TubeRadius) + RaceTrack.MinBarrierGap;
+                var needed = 2f * (track.RailOffset + track.BarrierRadius) + RaceTrack.MinBarrierGap;
                 var gap = track.ClosestApproach();
                 var fits = gap >= needed;
                 ok &= fits;
-                var stunts = "";
-                foreach (var stunt in track.Stunts) stunts += " " + stunt.Kind + "@" + (stunt.Index / (float)track.CenterLine.Count).ToString("0.00");
                 Debug.Log($"TRACK_CHECK {layout} {size} (min {RaceTrack.MinSize(layout)}): road {track.RoadHalfWidth * 200f:0} cm, lap {track.Length:0.00} m, tightest r {track.MinTurnRadius() * 100f:0} cm, "
-                          + $"closest {gap * 100f:0} cm, needs {needed * 100f:0} cm {(fits ? "OK" : "OVERLAP")}, stunts:{stunts}");
+                          + $"closest {gap * 100f:0} cm, needs {needed * 100f:0} cm {(fits ? "OK" : "OVERLAP")}");
                 Picture(track, $"build/tracks/{layout}-{size}.png");
             }
         }
@@ -78,10 +76,8 @@ public static class TrackLayoutCheck
                 var radius = 1f / Mathf.Max(0.0001f, curvature[best]);
                 color = radius < 0.35f ? new Color(0.75f, 0.25f, 0.2f) : radius < 0.55f ? new Color(0.65f, 0.5f, 0.3f) : new Color(0.45f, 0.45f, 0.47f);
                 if (best < 3 || best > n - 3) color = Color.white;
-                foreach (var stunt in track.Stunts)
-                    if (Mathf.Abs(best - stunt.Index) < 6) color = stunt.Kind == StuntKind.Loop ? new Color(0.2f, 0.5f, 1f) : Color.yellow;
             }
-            else if (distance <= track.RailOffset + RaceTrack.TubeRadius)
+            else if (distance <= track.RailOffset + track.BarrierRadius)
             {
                 color = new Color(0.1f, 0.1f, 0.1f);
             }

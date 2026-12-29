@@ -144,7 +144,7 @@ public sealed partial class ARDemoController
         var useAR = _arSupported && _menuUseAR;
         if (_arSupported)
         {
-            var choice = _ui.Segmented(new Rect(column.x, y, column.width, switchHeight), new[] { "IN YOUR ROOM (AR)", "VIRTUAL ROOM" }, useAR ? 0 : 1, 13);
+            var choice = _ui.Segmented(new Rect(column.x, y, column.width, switchHeight), new[] { "IN YOUR ROOM (AR)", "ON A CIRCUIT" }, useAR ? 0 : 1, 13);
             if (choice != (useAR ? 0 : 1))
             {
                 _menuUseAR = choice == 0;
@@ -152,7 +152,7 @@ public sealed partial class ARDemoController
         }
         else
         {
-            _ui.Text(new Rect(column.x, y, column.width, switchHeight), !_arChecked ? "Checking AR..." : "AR is not available here: you play in a virtual room.", 12,
+            _ui.Text(new Rect(column.x, y, column.width, switchHeight), !_arChecked ? "Checking AR..." : "AR is not available here: you race on the circuits.", 12,
                 TextAnchor.MiddleCenter, UiKit.TextDim);
         }
 
@@ -633,11 +633,11 @@ public sealed partial class ARDemoController
         var minSize = RaceTrack.MinSize(GameSettings.Track);
         string sizeNote = null;
         if (minSize == TrackSize.XL)
-            sizeNote = RaceTrack.LayoutNames[(int)GameSettings.Track] + " is XL only: a big room, the Backyard or the Workshop (the House plays Grand Prix).";
+            sizeNote = RaceTrack.LayoutNames[(int)GameSettings.Track] + " is XL only: it needs a big room.";
         else if (GameSettings.TrackSize < minSize)
             sizeNote = RaceTrack.LayoutNames[(int)GameSettings.Track] + " needs at least size " + minSize + ": that size will be used.";
         else if (GameSettings.TrackSize == TrackSize.XL)
-            sizeNote = "XL needs a big room, the Backyard or the Workshop (the House plays L).";
+            sizeNote = "XL needs a big room (about 4.6 x 4.6 m).";
         if (sizeNote != null)
         {
             _ui.TextFit(new Rect(list.x, y - U(6f), list.width, U(16f)), sizeNote, 11, TextAnchor.MiddleLeft, UiKit.AccentColor);
@@ -661,27 +661,6 @@ public sealed partial class ARDemoController
         {
             var p = line[i] / extent * box * 0.5f;
             _ui.Fill(new Rect(origin.x + p.x - dot * 0.5f, origin.y - p.y - dot * 0.5f, dot, dot), i == 0 ? Color.white : UiKit.AccentColor);
-        }
-
-        // Stunts: yellow ramps, blue loops, and a count above the floor size.
-        var ramps = 0;
-        var loops = 0;
-        var marker = U(12f);
-        foreach (var stunt in chosen.Stunts)
-        {
-            var isLoop = stunt.Kind == StuntKind.Loop;
-            if (isLoop) loops++;
-            else ramps++;
-            var p = stunt.Point / extent * box * 0.5f;
-            _ui.RoundedFill(new Rect(origin.x + p.x - marker * 0.5f, origin.y - p.y - marker * 0.5f, marker, marker),
-                isLoop ? new Color(0.25f, 0.55f, 1f) : new Color(1f, 0.80f, 0.15f));
-        }
-
-        if (ramps + loops > 0)
-        {
-            var parts = (loops > 0 ? loops + (loops == 1 ? " loop" : " loops") : "") + (loops > 0 && ramps > 0 ? "  •  " : "")
-                        + (ramps > 0 ? ramps + (ramps == 1 ? " jump ramp" : " jump ramps") : "");
-            _ui.TextFit(new Rect(map.x + U(8f), map.yMax - U(46f), map.width - U(16f), U(20f)), parts, 12, TextAnchor.MiddleCenter, Color.white);
         }
 
         _ui.Text(new Rect(map.x, map.yMax - U(26f), map.width, U(22f)),
@@ -715,7 +694,7 @@ public sealed partial class ARDemoController
         var y = inner.y;
         _ui.Text(new Rect(inner.x, y, inner.width, U(28f)), "MULTIPLAYER", 20, TextAnchor.MiddleLeft, Color.white, true);
         y += U(28f);
-        const string lobbyIntro = "Up to 4 players on the same Wi-Fi, or connect to one phone's hotspot. Each phone plays on its own floor or in its own virtual room; mixing both works.";
+        const string lobbyIntro = "Up to 4 players on the same Wi-Fi, or connect to one phone's hotspot. Each phone plays on its own floor or on the circuit; mixing both works.";
         var introHeight = _ui.TextHeight(lobbyIntro, 12, inner.width);
         _ui.Text(new Rect(inner.x, y, inner.width, introHeight), lobbyIntro, 12, TextAnchor.UpperLeft, UiKit.TextDim);
         y += introHeight + U(12f);
@@ -725,14 +704,14 @@ public sealed partial class ARDemoController
         {
             _ui.Text(new Rect(inner.x, y, U(110f), row), "Play area", 14, TextAnchor.MiddleLeft, Color.white);
             var choice = _ui.Segmented(new Rect(inner.x + U(110f), y, inner.width - U(110f), row),
-                new[] { _arSupported ? "MY ROOM (AR)" : "AR N/A", "VIRTUAL ROOM" }, _lobbyUseAR ? 0 : 1);
+                new[] { _arSupported ? "MY ROOM (AR)" : "AR N/A", "CIRCUIT" }, _lobbyUseAR ? 0 : 1);
             _lobbyUseAR = choice == 0 && _arSupported;
             y += row + U(10f);
             if (!_lobbyUseAR)
             {
-                _ui.Text(new Rect(inner.x, y, U(110f), row), "Location", 14, TextAnchor.MiddleLeft, Color.white);
+                _ui.Text(new Rect(inner.x, y, U(110f), row), "Circuit", 14, TextAnchor.MiddleLeft, Color.white);
                 GameSettings.Location = (GameLocation)_ui.Segmented(new Rect(inner.x + U(110f), y, inner.width - U(110f), row),
-                    VirtualHouse.LocationNames, (int)GameSettings.Location, 12);
+                    CircuitVenue.Names, (int)GameSettings.Location, 11);
                 y += row + U(10f);
             }
         }
@@ -829,8 +808,8 @@ public sealed partial class ARDemoController
     private static readonly string[] ModeTitles = { "FREE DRIVE", "RACE", "BATTLE" };
     private static readonly string[] ModeBlurbs =
     {
-        "Drive anywhere at your own pace, collect coins and build obstacle courses.",
-        "Five laps of a toy track against CPU rivals. Beat your best time.",
+        "Practice laps at your own pace and collect coins. In AR: build your own obstacle course.",
+        "Race CPU rivals on a full-size circuit, or on a track in your room. Beat your best time.",
         "Ram rivals out of a shrinking ring. First to three knockouts wins."
     };
     private static readonly UiIcon[] ModeIcons = { UiIcon.Coin, UiIcon.Flag, UiIcon.Trophy };
@@ -871,10 +850,30 @@ public sealed partial class ARDemoController
 
     private static readonly Color[] LocationTints =
     {
-        new Color(0.62f, 0.42f, 0.24f), new Color(0.20f, 0.55f, 0.25f), new Color(0.30f, 0.38f, 0.52f)
+        new Color(0.18f, 0.36f, 0.24f), new Color(0.58f, 0.30f, 0.18f), new Color(0.16f, 0.36f, 0.52f)
     };
 
-    private static readonly UiIcon[] LocationIcons = { UiIcon.Home, UiIcon.Flag, UiIcon.Car };
+    private static readonly UiIcon[] LocationIcons = { UiIcon.Flag, UiIcon.Flag, UiIcon.Flag };
+
+    private static string[] _circuitBlurbs;
+
+    /// <summary>Card text for a circuit: real length, laps and what the lap is like.</summary>
+    private static string CircuitBlurb(int index)
+    {
+        if (_circuitBlurbs == null)
+        {
+            _circuitBlurbs = new string[CircuitVenue.Names.Length];
+            for (var i = 0; i < _circuitBlurbs.Length; i++)
+            {
+                var track = RaceTrack.Get(CircuitVenue.CircuitOf((GameLocation)i), TrackSize.XL);
+                var km = track.Length * RaceTrack.WorldScale / 1000f;
+                _circuitBlurbs[i] = km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km  •  " + track.Laps + " laps. "
+                    + CircuitVenue.Blurbs[i];
+            }
+        }
+
+        return _circuitBlurbs[index];
+    }
 
     /// <summary>Step 2 (without AR): where to drive. Tapping a card starts the game there.</summary>
     private void LocationsScreen()
@@ -882,13 +881,13 @@ public sealed partial class ARDemoController
         _ui.Backdrop(new Rect(0f, 0f, W, H));
         var area = SafeRect();
         var modeIndex = Mathf.Max(0, System.Array.IndexOf(PickerModes, _mode));
-        PickerHeader(area, "CHOOSE A LOCATION", (_pickedFromMenu ? "" : "Step 2 of 2  •  ") + ModeTitles[modeIndex], _pickedFromMenu ? UiScreen.Menu : UiScreen.Modes);
-        var count = VirtualHouse.LocationNames.Length;
+        PickerHeader(area, "CHOOSE A CIRCUIT", (_pickedFromMenu ? "" : "Step 2 of 2  •  ") + ModeTitles[modeIndex], _pickedFromMenu ? UiScreen.Menu : UiScreen.Modes);
+        var count = CircuitVenue.Names.Length;
         for (var i = 0; i < count; i++)
         {
             var card = PickerCard(area, i, count);
             var last = (int)GameSettings.Location == i ? "LAST PLAYED" : null;
-            if (!ChoiceCard(card, LocationTints[i], LocationIcons[i], VirtualHouse.LocationNames[i].ToUpperInvariant(), VirtualHouse.LocationBlurbs[i], last))
+            if (!ChoiceCard(card, LocationTints[i], LocationIcons[i], CircuitVenue.Names[i], CircuitBlurb(i), last))
                 continue;
             GameSettings.Location = (GameLocation)i;
             GameSettings.Save();
@@ -1077,7 +1076,7 @@ public sealed partial class ARDemoController
         _ui.Backdrop(new Rect(0f, 0f, W, H), 0.94f);
         var area = SafeRect();
         var columns = Landscape ? 2 : 1;
-        var rows = columns == 2 ? 6 : 12;
+        var rows = columns == 2 ? 7 : 13;
         // Panel fits its rows; rows shrink only when the screen is too short.
         var row = Mathf.Min(U(44f), (area.height - U(72f)) / rows - U(6f));
         var panel = CenterPanel(area, Landscape ? U(820f) : U(520f), Mathf.Min(area.height, U(72f) + rows * (row + U(6f))));
@@ -1104,6 +1103,8 @@ public sealed partial class ARDemoController
         GameSettings.Vibration = vibration == 0;
         var steering = SegmentRow(x, ref y, columnWidth, row, "Steering", new[] { "STICK", "BUTTONS", "TILT" }, System.Array.IndexOf(SteeringOrder, GameSettings.Steering));
         GameSettings.Steering = SteeringOrder[Mathf.Clamp(steering, 0, SteeringOrder.Length - 1)];
+        var assist = SegmentRow(x, ref y, columnWidth, row, "Brake assist", new[] { "ON", "OFF" }, GameSettings.BrakeAssist ? 0 : 1);
+        GameSettings.BrakeAssist = assist == 0;
         PrivacyRow(x, ref y, columnWidth, row);
 
         if (columns == 2)
@@ -1415,7 +1416,7 @@ public sealed partial class ARDemoController
             TryPlaceArena(new Vector2(-1f, -1f));
 
         var stuck = Time.unscaledTime - _scanStartTime > 10f || ARSession.state == ARSessionState.Unsupported;
-        if (stuck && !_reticleValid && _ui.Button(new Rect(area.center.x - buttonWidth * 0.5f, area.yMax - U(48f), buttonWidth, U(48f)), "PLAY IN VIRTUAL ROOM", UiKit.Look.Accent))
+        if (stuck && !_reticleValid && _ui.Button(new Rect(area.center.x - buttonWidth * 0.5f, area.yMax - U(48f), buttonWidth, U(48f)), "RACE ON A CIRCUIT", UiKit.Look.Accent))
             EnterVirtualMode();
         if (GameSettings.ShowDebug) DebugLine(area);
     }
@@ -1434,8 +1435,8 @@ public sealed partial class ARDemoController
         var player = _player;
         if (_mode == GameMode.Free)
         {
-            var speed = player != null ? Mathf.RoundToInt(Mathf.Abs(player.Speed) * 3.6f * RcScale) : 0;
-            title = "FREE DRIVE";
+            var speed = SpeedKmh(player);
+            title = OnCircuit ? "PRACTICE" : "FREE DRIVE";
             sub = "Coins " + (player != null ? player.Coins : 0) + "  •  " + speed + " km/h  •  bank " + PlayerProfile.Coins.ToString("N0");
         }
         else if (_mode == GameMode.Battle)
@@ -1576,33 +1577,18 @@ public sealed partial class ARDemoController
         var x = area.x;
         if (_virtualMode && !_buildMode)
         {
-            var camLabel = _view == ViewMode.Phone ? "PHONE" : _view == ViewMode.Chase ? "BEHIND" : "DRIVER";
+            var camLabel = _view == ViewMode.Tv ? "TV" : _view == ViewMode.Chase ? "BEHIND" : "COCKPIT";
             if (_ui.Button(new Rect(x, y, width, height), camLabel, UiKit.Look.Normal, false, 12, UiIcon.Camera))
             {
-                // PHONE -> BEHIND -> DRIVER -> PHONE
-                _view = (ViewMode)(((int)_view + 1) % 3);
+                // BEHIND -> COCKPIT -> TV -> BEHIND
+                _view = _view == ViewMode.Chase ? ViewMode.Driver : _view == ViewMode.Driver ? ViewMode.Tv : ViewMode.Chase;
                 _snapChaseCamera = true;
-                _phoneView?.Recenter();
-                ShowToast(_view == ViewMode.Phone ? "Phone camera: turn your phone to look around, drag to adjust"
-                    : _view == ViewMode.Chase ? "Camera behind the car" : "Driver's view");
+                _tvSpot = -1;
+                ShowToast(_view == ViewMode.Tv ? "TV cameras around the circuit"
+                    : _view == ViewMode.Chase ? "Camera behind the car" : "Cockpit view");
             }
 
             y += height + U(6f);
-            if (_view == ViewMode.Phone)
-            {
-                // The car drove into another room: offer to follow it there.
-                var carRoom = _room != null && _player != null ? _room.RoomAt(_player.Position) : -1;
-                var carElsewhere = _phoneView != null && carRoom >= 0 && carRoom != _phoneView.Room;
-                if (_ui.Button(new Rect(x, y, width, height), carElsewhere ? "FOLLOW" : "MOVE", carElsewhere ? UiKit.Look.Primary : UiKit.Look.Normal, false, 12, UiIcon.Pin)
-                    && _phoneView != null)
-                {
-                    var walked = carRoom >= 0 && _phoneView.WalkTowards(carRoom, _player.Root.position);
-                    if (!walked && carRoom < 0) _phoneView.NextSpot();
-                    ShowToast(walked ? "Walked to the car" : "Other side of the room");
-                }
-
-                y += height + U(6f);
-            }
         }
 
         if (!_virtualMode && _mode == GameMode.Free && _depthDetector != null && _depthDetector.Mapping && !_buildMode)
@@ -1618,7 +1604,7 @@ public sealed partial class ARDemoController
             y += height + U(6f);
         }
 
-        if (_mode == GameMode.Free && !IsOnline)
+        if (_mode == GameMode.Free && !IsOnline && !OnCircuit)
         {
             if (_ui.Button(new Rect(x, y, width, height), _buildMode ? "DONE" : "BUILD", _buildMode ? UiKit.Look.Primary : UiKit.Look.Normal, false, 12, UiIcon.Cone))
             {
@@ -1646,6 +1632,26 @@ public sealed partial class ARDemoController
         if (_ui.Button(new Rect(x + (width + gap) * 3f, y, width, height), "CLEAR", UiKit.Look.Danger)) ClearPlacedObstacles();
     }
 
+    /// <summary>Speed in km/h: full-size cars on circuits, RC scale on room tracks.</summary>
+    private int SpeedKmh(Car car) => car == null ? 0
+        : Mathf.RoundToInt(Mathf.Abs(car.Speed) * (OnCircuit ? KmhPerSpeed : 3.6f * RcScale));
+
+    /// <summary>Digital speedometer with a speed bar and a brake light (circuits).</summary>
+    private void Speedometer(Rect rect)
+    {
+        _ui.Panel(rect, new Color(0.05f, 0.06f, 0.08f, 0.78f));
+        var kmh = SpeedKmh(_player);
+        _ui.Text(new Rect(rect.x, rect.y + U(2f), rect.width - U(8f), rect.height * 0.68f), kmh.ToString(), 26, TextAnchor.MiddleRight, Color.white, true);
+        _ui.Text(new Rect(rect.x + U(10f), rect.y + U(4f), U(60f), rect.height * 0.4f), "KM/H", 11, TextAnchor.MiddleLeft, UiKit.TextDim, true);
+        if (_player != null && _player.Brake > 0.05f)
+            _ui.Text(new Rect(rect.x + U(10f), rect.y + rect.height * 0.36f, U(70f), rect.height * 0.34f), "BRAKE", 11, TextAnchor.MiddleLeft, new Color(1f, 0.32f, 0.25f), true);
+        var top = _player != null ? _player.Spec.TopSpeed * SpeedScale : 1f;
+        var fill = _player != null ? Mathf.Clamp01(Mathf.Abs(_player.Speed) / Mathf.Max(0.01f, top)) : 0f;
+        var bar = new Rect(rect.x + U(10f), rect.yMax - U(12f), rect.width - U(20f), U(4f));
+        _ui.Fill(bar, new Color(1f, 1f, 1f, 0.14f));
+        _ui.Fill(new Rect(bar.x, bar.y, bar.width * fill, bar.height), Color.Lerp(UiKit.AccentColor, new Color(1f, 0.3f, 0.22f), Mathf.InverseLerp(0.8f, 1f, fill)));
+    }
+
     /// <summary>Round thumb buttons: steering on the left, throttle and reverse on the right.</summary>
     private void DrivingControls(Rect area)
     {
@@ -1662,6 +1668,7 @@ public sealed partial class ARDemoController
             var rest = new Vector2(area.x + radius + U(6f), bottom - radius - U(6f));
             var stick = _ui.Stick(zone, rest, radius);
             if (!_ui.Drawing) _stickInput = stick;
+            if (OnCircuit) Speedometer(new Rect(area.xMax - U(140f), bottom - U(64f), U(140f), U(64f)));
             if (_state == GameState.Ready && !IsClient)
                 _ui.Text(new Rect(0f, bottom - radius * 2f - U(40f), W, U(26f)), "Push the stick to drive", 15, TextAnchor.MiddleCenter, Color.white, true, true);
             return;
@@ -1683,7 +1690,8 @@ public sealed partial class ARDemoController
         }
 
         var go = _ui.Hold(new Rect(area.xMax - big, bottom - big, big, big), "GO", UiKit.Look.Go, true, 20);
-        var back = _ui.Hold(new Rect(area.xMax - big - gap - small, bottom - small, small, small), "REV", UiKit.Look.Brake, true, 15);
+        var back = _ui.Hold(new Rect(area.xMax - big - gap - small, bottom - small, small, small), OnCircuit ? "BRAKE" : "REV", UiKit.Look.Brake, true, OnCircuit ? 13 : 15);
+        if (OnCircuit) Speedometer(new Rect(area.center.x - U(70f), bottom - U(64f), U(140f), U(64f)));
         if (!_ui.Drawing)
         {
             _goHeld = go;
@@ -1788,7 +1796,7 @@ public sealed partial class ARDemoController
             : _depthDetector.DepthSupported ? (_depthDetector.HasDepthFrame ? "depth, " + _depthDetector.SolidCellCount + " cells" : "waiting")
             : _depthDetector.HasPointFrame ? "feature points, " + _depthDetector.SolidCellCount + " cells" : "no depth, waiting for points";
         var line = _virtualMode
-            ? "Virtual room • " + (_phoneView != null && _phoneView.HasGyro ? "gyroscope" : "no gyroscope") + " • " + Screen.orientation
+            ? "Circuit " + RaceTrack.Shared.Layout + " • " + _view + " • " + Screen.orientation
             : "AR " + ARSession.state + " (" + ARSession.notTrackingReason + ") • frames " + _cameraFrameCount + " • planes " + planeCount
               + " • anchor " + (_anchor == null ? "none" : _anchor.trackingState.ToString()) + " • depth " + depthState;
         if (_net != null) line += " • net: " + _net.Status;

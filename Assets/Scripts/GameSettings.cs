@@ -30,6 +30,7 @@ public static class GameSettings
     public static float EngineVolume { get => Get("Engine", 0.7f); set => Set("Engine", value); }
     public static float EffectsVolume { get => Get("Effects", 0.8f); set => Set("Effects", value); }
     public static bool Vibration { get => GetInt("Vibration", 1) == 1; set => SetInt("Vibration", value ? 1 : 0); }
+    public static bool BrakeAssist { get => GetInt("BrakeAssist", 1) == 1; set => SetInt("BrakeAssist", value ? 1 : 0); }
     public static bool ShowDebug { get => GetInt("Debug", 0) == 1; set => SetInt("Debug", value ? 1 : 0); }
     public static OrientationSetting Orientation { get => (OrientationSetting)GetInt("Orientation", 0); set => SetInt("Orientation", (int)value); }
     // New key: the stick is the default; the old key was saved as BUTTONS whenever settings opened.

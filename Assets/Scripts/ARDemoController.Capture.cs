@@ -35,6 +35,13 @@ public sealed partial class ARDemoController
             yield break;
         }
 
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-laptest") >= 0)
+        {
+            yield return LapTest();
+            Application.Quit();
+            yield break;
+        }
+
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-storeart") >= 0)
         {
             yield return StoreArtShots();
@@ -46,7 +53,6 @@ public sealed partial class ARDemoController
         Directory.CreateDirectory(folder);
         yield return new WaitForSecondsRealtime(2f);
 
-        // A track with a loop and two ramps, so the stunt shots have something to show.
         GameSettings.Track = TrackLayout.Stadium;
         GameSettings.TrackSize = TrackSize.L;
         var enteredGame = false;
@@ -100,7 +106,6 @@ public sealed partial class ARDemoController
                 ChangeMode(GameMode.Race);
                 yield return new WaitForSecondsRealtime(0.5f);
                 yield return Shot(folder, tag, "09-hud-race");
-                yield return StuntShots(folder, tag);
                 ChangeMode(GameMode.Battle);
                 yield return new WaitForSecondsRealtime(0.5f);
                 yield return Shot(folder, tag, "10-hud-battle");
@@ -128,51 +133,6 @@ public sealed partial class ARDemoController
         Application.Quit();
     }
 
-    /// <summary>The player frozen half way round the loop, then in the air over a ramp mid-spin.</summary>
-    private IEnumerator StuntShots(string folder, string tag)
-    {
-        if (_player == null) yield break;
-        TrackStunt loop = null;
-        TrackStunt ramp = null;
-        foreach (var stunt in RaceTrack.Shared.Stunts)
-        {
-            if (stunt.Kind == StuntKind.Loop && loop == null) loop = stunt;
-            if (stunt.Kind == StuntKind.Ramp && ramp == null) ramp = stunt;
-        }
-
-        Time.timeScale = 0f;
-        if (loop != null)
-        {
-            _player.Loop = loop;
-            _player.LoopAngle = 2.3f;
-            _player.LoopEntrySpeed = 0.6f;
-            _player.LoopLane = RaceTrack.Shared.LoopEntryLane;
-            _player.Heading = loop.Heading;
-            PlaceOnLoop(_player);
-            ApplyTransform(_player);
-            _snapChaseCamera = true;
-            yield return Shot(folder, tag, "09b-loop");
-            _player.Loop = null;
-        }
-
-        if (ramp != null)
-        {
-            _player.Position = ramp.Point + ramp.Tangent * 0.22f;
-            _player.Heading = ramp.Heading;
-            _player.Height = 0.11f;
-            _player.Pitch = 8f;
-            _player.Spin = 130f;
-            ApplyTransform(_player);
-            _snapChaseCamera = true;
-            yield return Shot(folder, tag, "09c-jump");
-        }
-
-        _player.Height = 0f;
-        _player.Pitch = 0f;
-        _player.Spin = 0f;
-        Time.timeScale = 1f;
-    }
-
     /// <summary>
     /// Google Play listing shots (run the capture build with -storeart): full-screen 1920x1080
     /// landscape, UI sized like a 1080p phone, real races driven by the computer.
@@ -191,7 +151,7 @@ public sealed partial class ARDemoController
         GameSettings.Track = TrackLayout.Stadium;
         GameSettings.TrackSize = TrackSize.L;
         GameSettings.Bots = 3;
-        GameSettings.Location = GameLocation.House;
+        GameSettings.Location = GameLocation.Forest;
 
         // A desktop has no AR; the menu should look as it does on an ARCore phone.
         _arChecked = true;
@@ -201,65 +161,123 @@ public sealed partial class ARDemoController
         OpenGarage(UiScreen.Menu);
         yield return Shot(folder, "art", "garage");
 
+        // Pine Valley: the pack behind the car, the cockpit and a TV camera.
         EnterVirtualMode();
         yield return new WaitForSecondsRealtime(3f);
         _screen = UiScreen.Game;
         if (_mode != GameMode.Race) ChangeMode(GameMode.Race);
         else StartRound();
-
-        // House, from where the player stands.
-        _view = ViewMode.Phone;
-        yield return DriveFor(6f);
-        yield return Shot(folder, "art", "race-phone");
         _view = ViewMode.Chase;
         _snapChaseCamera = true;
-        yield return DriveFor(2.5f);
-        yield return Shot(folder, "art", "race-chase");
+        yield return DriveFor(7f);
+        yield return Shot(folder, "art", "forest-chase");
+        _view = ViewMode.Driver;
+        _snapChaseCamera = true;
+        yield return Shot(folder, "art", "forest-cockpit");
+        _view = ViewMode.Tv;
+        _snapChaseCamera = true;
+        yield return Shot(folder, "art", "forest-tv");
 
-        yield return StuntArt(folder);
-
-        // Backyard: behind the car, the track picker and a battle; then the workshop.
-        GameSettings.Location = GameLocation.Backyard;
-        GameSettings.Track = TrackLayout.Twister;
+        // Red Mesa: behind the car, then without the HUD, then the circuit picker.
+        GameSettings.Location = GameLocation.Desert;
         EnterVirtualMode();
         yield return new WaitForSecondsRealtime(2f);
-        ApplyTrackChoice();
-        StartRound();
         _view = ViewMode.Chase;
         _snapChaseCamera = true;
-        yield return DriveFor(5f);
-        yield return Shot(folder, "art", "backyard-chase");
+        yield return DriveFor(9f);
+        yield return Shot(folder, "art", "desert-chase");
         CaptureHideUi = true;
-        yield return Shot(folder, "art", "backyard-clean");
+        yield return Shot(folder, "art", "desert-clean");
         CaptureHideUi = false;
-        _screen = UiScreen.Tracks;
-        yield return Shot(folder, "art", "tracks");
+        _screen = UiScreen.Locations;
+        yield return Shot(folder, "art", "circuits");
         _screen = UiScreen.Game;
 
+        // Bayside: a TV camera on the waterfront and a battle in the infield.
+        GameSettings.Location = GameLocation.Coast;
+        EnterVirtualMode();
+        yield return new WaitForSecondsRealtime(2f);
+        _view = ViewMode.Tv;
+        _snapChaseCamera = true;
+        yield return DriveFor(6f);
+        yield return Shot(folder, "art", "coast-tv");
         ChangeMode(GameMode.Battle);
         _view = ViewMode.Chase;
         _snapChaseCamera = true;
-        yield return DriveFor(1.2f);
-        yield return Shot(folder, "art", "battle-chase");
-        _view = ViewMode.Phone;
-        yield return Shot(folder, "art", "battle-phone");
-
+        yield return DriveFor(1.5f);
+        yield return Shot(folder, "art", "coast-battle");
         ChangeMode(GameMode.Race);
-        GameSettings.Location = GameLocation.Workshop;
-        GameSettings.Track = TrackLayout.Serpent;
-        EnterVirtualMode();
-        yield return new WaitForSecondsRealtime(2f);
-        ApplyTrackChoice();
-        StartRound();
-        _view = ViewMode.Phone;
-        yield return DriveFor(5f);
-        yield return Shot(folder, "art", "workshop-phone");
 
         CaptureAutopilot = false;
         Debug.Log("STOREART_DONE " + folder);
     }
 
-    /// <summary>Every location from above and at an angle, with a race track and the battle ring (layout review).</summary>
+    /// <summary>
+    /// Physics check (-laptest): a full race on every circuit with every car driven by the computer,
+    /// logging lap times, top speed and barrier contacts per car.
+    /// </summary>
+    private IEnumerator LapTest()
+    {
+        Screen.SetResolution(960, 540, FullScreenMode.Windowed);
+        yield return new WaitForSecondsRealtime(1f);
+        CaptureHideUi = true;
+        GameSettings.Bots = 3;
+        GameSettings.Difficulty = 2;
+        foreach (var location in new[] { GameLocation.Forest, GameLocation.Desert, GameLocation.Coast })
+        {
+            GameSettings.Location = location;
+            EnterVirtualMode();
+            yield return new WaitForSecondsRealtime(1f);
+            _screen = UiScreen.Game;
+            if (_mode != GameMode.Race) ChangeMode(GameMode.Race);
+            else StartRound();
+            _view = ViewMode.Tv;
+            CaptureAutopilot = true;
+            _state = GameState.Countdown;
+            _countdown = 0.01f;
+            Time.timeScale = 2f;
+
+            var count = _cars.Count;
+            var lapsDone = new int[count];
+            var lapStart = new float[count];
+            var lapTimes = new System.Text.StringBuilder[count];
+            var maxSpeed = new float[count];
+            for (var i = 0; i < count; i++) lapTimes[i] = new System.Text.StringBuilder();
+            while (_state != GameState.Finished && _raceTime < 600f)
+            {
+                for (var i = 0; i < count && i < _cars.Count; i++)
+                {
+                    var car = _cars[i];
+                    maxSpeed[i] = Mathf.Max(maxSpeed[i], car.Speed);
+                    var whole = Mathf.FloorToInt(car.Laps);
+                    if (whole > lapsDone[i] && whole <= LapCount)
+                    {
+                        lapTimes[i].Append(' ').Append((_raceTime - lapStart[i]).ToString("0.0"));
+                        lapStart[i] = _raceTime;
+                        lapsDone[i] = whole;
+                    }
+                }
+
+                yield return null;
+            }
+
+            Time.timeScale = 1f;
+            var track = RaceTrack.Shared;
+            Debug.Log($"LAPTEST {location} {track.Length * RaceTrack.WorldScale / 1000f:0.00} km, race {_raceTime:0.0} s, state {_state}");
+            for (var i = 0; i < count && i < _cars.Count; i++)
+            {
+                var car = _cars[i];
+                Debug.Log($"LAPTEST {location} {car.Name} ({CarCatalog.All[car.SpecIndex].Name}) laps:{lapTimes[i]} | top {maxSpeed[i] * KmhPerSpeed:0} km/h"
+                          + $" (car max {car.Spec.TopSpeed * CircuitSpeedMultiplier * KmhPerSpeed:0}) | barrier hits {car.RailHits} | place {car.Place}");
+            }
+
+            CaptureAutopilot = false;
+        }
+
+        CaptureHideUi = false;
+    }
+
+    /// <summary>Every circuit from above, at an angle and from the cars, plus the battle (layout and look review).</summary>
     private IEnumerator LayoutShots()
     {
         var folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "layouts"));
@@ -268,42 +286,56 @@ public sealed partial class ARDemoController
         yield return new WaitForSecondsRealtime(2f);
         CaptureHideUi = true;
         GameSettings.Bots = 3;
-        foreach (var location in new[] { GameLocation.House, GameLocation.Backyard, GameLocation.Workshop })
+        foreach (var location in new[] { GameLocation.Forest, GameLocation.Desert, GameLocation.Coast })
         {
             GameSettings.Location = location;
-            foreach (var (layout, size) in new[] { (TrackLayout.Twister, TrackSize.S), (TrackLayout.Twister, TrackSize.L), (TrackLayout.Marathon, TrackSize.XL) })
-            {
-                GameSettings.Track = layout;
-                GameSettings.TrackSize = size;
-                EnterVirtualMode();
-                yield return new WaitForSecondsRealtime(2f);
-                _screen = UiScreen.Game;
-                if (_mode != GameMode.Race) ChangeMode(GameMode.Race);
-                ApplyTrackChoice();
-                StartRound();
-                yield return LayoutViews(folder, location + "-race-" + layout + "-" + size);
-            }
+            EnterVirtualMode();
+            yield return new WaitForSecondsRealtime(2f);
+            _screen = UiScreen.Game;
+            if (_mode != GameMode.Race) ChangeMode(GameMode.Race);
+            else StartRound();
+            var name = location.ToString();
+            var bounds = RaceTrack.Shared.Bounds;
+            var center = new Vector3(bounds.center.x, 0f, bounds.center.y);
+            var span = Mathf.Max(bounds.width, bounds.height);
+            yield return new WaitForSecondsRealtime(1f);
+            LockCamera(center + new Vector3(0f, span * 0.92f, -0.01f), center);
+            _arCamera.fieldOfView = 60f;
+            yield return Shot(folder, "top", name);
+            LockCamera(center + new Vector3(0f, span * 0.38f, -span * 0.78f), center + new Vector3(0f, 0f, span * 0.05f));
+            _arCamera.fieldOfView = 55f;
+            yield return Shot(folder, "angle", name);
+            // Standing on the grid, looking down the start straight.
+            var grid = RaceTrack.Shared.GridPosition(7);
+            var ahead = RaceTrack.Shared.PointAt(0.03f, 0f);
+            LockCamera(new Vector3(grid.x, 0.07f, grid.y), new Vector3(ahead.x, 0.05f, ahead.y));
+            _arCamera.fieldOfView = 60f;
+            yield return Shot(folder, "grid", name);
+            CaptureCameraLocked = false;
+
+            _view = ViewMode.Chase;
+            _snapChaseCamera = true;
+            yield return DriveFor(8f);
+            yield return Shot(folder, "chase", name);
+            _view = ViewMode.Driver;
+            _snapChaseCamera = true;
+            yield return Shot(folder, "cockpit", name);
+            _view = ViewMode.Tv;
+            _snapChaseCamera = true;
+            yield return Shot(folder, "tv", name);
+            CaptureAutopilot = false;
 
             GameSettings.ArenaSize = 1;
             ChangeMode(GameMode.Battle);
-            yield return LayoutViews(folder, location + "-battle-M");
+            _view = ViewMode.Chase;
+            _snapChaseCamera = true;
+            yield return Shot(folder, "battle", name);
             ChangeMode(GameMode.Race);
         }
 
         CaptureHideUi = false;
         CaptureCameraLocked = false;
-    }
-
-    private IEnumerator LayoutViews(string folder, string name)
-    {
-        yield return new WaitForSecondsRealtime(1f);
-        LockCamera(new Vector3(0f, 2.4f, -0.01f), Vector3.zero);
-        _arCamera.fieldOfView = 92f;
-        yield return Shot(folder, "top", name);
-        LockCamera(new Vector3(0f, 1.9f, -2.3f), new Vector3(0f, 0f, 0.3f));
-        _arCamera.fieldOfView = 60f;
-        yield return Shot(folder, "angle", name);
-        CaptureCameraLocked = false;
+        _view = ViewMode.Chase;
     }
 
     /// <summary>Starts the round at once (no countdown) and lets every car race for a while.</summary>
@@ -319,70 +351,6 @@ public sealed partial class ARDemoController
         yield return new WaitForSecondsRealtime(seconds);
         SetMessage(null);
         _hint = null;
-    }
-
-    /// <summary>The loop and a jump seen from the roadside, frozen mid-stunt, with and without UI.</summary>
-    private IEnumerator StuntArt(string folder)
-    {
-        TrackStunt loop = null;
-        TrackStunt ramp = null;
-        foreach (var stunt in RaceTrack.Shared.Stunts)
-        {
-            if (stunt.Kind == StuntKind.Loop && loop == null) loop = stunt;
-            if (stunt.Kind == StuntKind.Ramp && ramp == null) ramp = stunt;
-        }
-
-        Time.timeScale = 0f;
-        if (loop != null)
-        {
-            _player.Loop = loop;
-            _player.LoopAngle = 2.7f;
-            _player.LoopEntrySpeed = 0.6f;
-            _player.LoopLane = RaceTrack.Shared.LoopEntryLane;
-            _player.Heading = loop.Heading;
-            PlaceOnLoop(_player);
-            ApplyTransform(_player);
-            var center = new Vector3(loop.Point.x, RaceTrack.LoopRadius, loop.Point.y);
-            var side = new Vector3(loop.Outward.x, 0f, loop.Outward.y);
-            var along = new Vector3(loop.Tangent.x, 0f, loop.Tangent.y);
-            LockCamera(center + side * 0.62f - along * 0.30f + Vector3.up * 0.04f, center + along * 0.03f);
-            yield return Shot(folder, "art", "loop");
-            CaptureHideUi = true;
-            yield return Shot(folder, "art", "loop-clean");
-            CaptureHideUi = false;
-            _player.Loop = null;
-        }
-
-        if (ramp != null)
-        {
-            _player.Position = ramp.Point + ramp.Tangent * 0.2f;
-            _player.Heading = ramp.Heading;
-            _player.Airborne = true;
-            _player.VSpeed = 0.25f;
-            _player.Height = 0.12f;
-            _player.Spin = 140f;
-            ApplyTransform(_player);
-            var car = new Vector3(_player.Position.x, _player.Height, _player.Position.y);
-            var side = new Vector3(ramp.Outward.x, 0f, ramp.Outward.y);
-            var along = new Vector3(ramp.Tangent.x, 0f, ramp.Tangent.y);
-            LockCamera(car + side * 0.48f + along * 0.10f - Vector3.up * 0.06f, car - along * 0.10f);
-            ShowHint("AIR!  Steer to spin");
-            _captureKeepHint = true;
-            yield return Shot(folder, "art", "jump");
-            _captureKeepHint = false;
-            CaptureHideUi = true;
-            yield return Shot(folder, "art", "jump-clean");
-            CaptureHideUi = false;
-        }
-
-        _player.Airborne = false;
-        _player.VSpeed = 0f;
-        _player.Height = 0f;
-        _player.Pitch = 0f;
-        _player.Spin = 0f;
-        CaptureCameraLocked = false;
-        _snapChaseCamera = true;
-        Time.timeScale = 1f;
     }
 
     /// <summary>Holds the camera at a point in play-area coordinates, looking at another.</summary>

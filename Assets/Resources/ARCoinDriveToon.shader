@@ -26,6 +26,7 @@ Shader "AR Coin Drive/Lit"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fwdbase
+            #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
@@ -51,6 +52,7 @@ Shader "AR Coin Drive/Lit"
                 float3 worldPos : TEXCOORD2;
                 half3 ambient : TEXCOORD3;
                 SHADOW_COORDS(4)
+                UNITY_FOG_COORDS(6)
             };
 
             v2f vert(appdata v)
@@ -62,18 +64,21 @@ Shader "AR Coin Drive/Lit"
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.ambient = max(half3(0, 0, 0), ShadeSH9(half4(o.normal, 1)));
                 TRANSFER_SHADOW(o);
+                UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
-            // Neutral room: bright ceiling light, soft walls, darker floor. Scaled by the ambient
-            // level so reflections dim in a dark room instead of glowing.
+            // Surroundings seen in reflections, set by the game: a neutral room in AR and the garage,
+            // the sky and the ground on the circuits. Scaled by the ambient level so reflections
+            // dim in a dark room instead of glowing.
+            half3 _EnvSky;
+            half3 _EnvHorizon;
+            half3 _EnvGround;
+
             half3 Environment(half3 direction, half3 ambientLevel)
             {
                 half up = direction.y;
-                half3 ceiling = lerp(half3(0.80, 0.80, 0.78), half3(1.25, 1.22, 1.15), saturate(up * 2.0 - 0.8));
-                half3 walls = half3(0.55, 0.54, 0.52);
-                half3 floorColor = half3(0.22, 0.20, 0.19);
-                half3 env = up > 0 ? lerp(walls, ceiling, saturate(up * 1.6)) : lerp(walls, floorColor, saturate(-up * 3.0));
+                half3 env = up > 0 ? lerp(_EnvHorizon, _EnvSky, saturate(up * 1.6)) : lerp(_EnvHorizon, _EnvGround, saturate(-up * 3.0));
                 return env * ambientLevel;
             }
 
@@ -106,6 +111,7 @@ Shader "AR Coin Drive/Lit"
                 half ambientLevel = dot(i.ambient, half3(0.3, 0.59, 0.11)) * 1.6 + 0.05;
                 color += Environment(reflect(-v, n), ambientLevel) * reflectance * lerp(0.25, 1.0, smooth2);
 
+                UNITY_APPLY_FOG(i.fogCoord, color);
                 return fixed4(color, 1);
             }
             ENDCG

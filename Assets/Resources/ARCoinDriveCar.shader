@@ -24,6 +24,7 @@ Shader "AR Coin Drive/Car"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fwdbase
+            #pragma multi_compile_fog
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
@@ -51,6 +52,7 @@ Shader "AR Coin Drive/Car"
                 fixed4 color : TEXCOORD3;
                 half3 surface : TEXCOORD4;
                 SHADOW_COORDS(5)
+                UNITY_FOG_COORDS(6)
             };
 
             v2f vert(appdata v)
@@ -67,16 +69,21 @@ Shader "AR Coin Drive/Car"
                 o.color = fixed4(lerp(v.color.rgb, _PaintColor.rgb * v.color.rgb, paint), 1);
                 o.surface = half3(lerp(v.surface.x, _PaintGloss, paint), lerp(v.surface.y, _PaintMetal, paint), v.surface.z);
                 TRANSFER_SHADOW(o);
+                UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
+
+            // Surroundings seen in reflections, set by the game: a neutral room in AR and the garage,
+            // the sky and the ground on the circuits. Scaled by the ambient level so reflections
+            // dim in a dark room instead of glowing.
+            half3 _EnvSky;
+            half3 _EnvHorizon;
+            half3 _EnvGround;
 
             half3 Environment(half3 direction, half ambientLevel)
             {
                 half up = direction.y;
-                half3 ceiling = lerp(half3(0.80, 0.80, 0.78), half3(1.25, 1.22, 1.15), saturate(up * 2.0 - 0.8));
-                half3 walls = half3(0.55, 0.54, 0.52);
-                half3 floorColor = half3(0.22, 0.20, 0.19);
-                half3 env = up > 0 ? lerp(walls, ceiling, saturate(up * 1.6)) : lerp(walls, floorColor, saturate(-up * 3.0));
+                half3 env = up > 0 ? lerp(_EnvHorizon, _EnvSky, saturate(up * 1.6)) : lerp(_EnvHorizon, _EnvGround, saturate(-up * 3.0));
                 return env * ambientLevel;
             }
 
@@ -109,6 +116,7 @@ Shader "AR Coin Drive/Car"
 
                 // Lamps glow regardless of lighting.
                 color = lerp(color, albedo * 1.6, saturate(i.surface.z));
+                UNITY_APPLY_FOG(i.fogCoord, color);
                 return fixed4(color, 1);
             }
             ENDCG
