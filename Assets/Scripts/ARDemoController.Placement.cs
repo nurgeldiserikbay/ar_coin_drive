@@ -25,41 +25,107 @@ public sealed partial class ARDemoController
     /// <summary>True while the AR floor search is running (no play area yet).</summary>
     private bool ScanningAR => _arena == null && !_virtualMode && _screen == UiScreen.Game && _state == GameState.Placing;
 
+    /// <summary>A plane hit lying this close to the floor height counts as the floor (rugs, mats).</summary>
+    private const float FloorMatch = 0.06f;
+    private float _floorHeight;
+    private bool _hasFloorHeight;
+    private bool _aimingAtRaised;
+    private float _nextDiagnosticsLog;
+
     /// <summary>
-    /// Finds the floor under a screen point. Prefers a scanned patch; otherwise the extension of
-    /// the lowest horizontal plane found so far (the floor rather than a table top). The pose
-    /// faces away from the camera so the start straight runs across the view.
+    /// A plane ARCore still tracks and has not merged into another, facing up and well below the
+    /// phone: something that could be the floor.
+    /// </summary>
+    private bool IsFloorCandidate(ARPlane plane, float cameraHeight)
+    {
+        if (plane == null || plane.alignment != PlaneAlignment.HorizontalUp) return false;
+        if (plane.subsumedBy != null || plane.trackingState != TrackingState.Tracking) return false;
+        return cameraHeight - plane.transform.position.y >= 0.25f;
+    }
+
+    /// <summary>
+    /// The floor is the lowest horizontal plane of some size (20 x 20 cm) found so far: tables,
+    /// beds and sofa seats are higher. Smaller patches count only while nothing bigger is known.
+    /// </summary>
+    private void UpdateFloorHeight()
+    {
+        _hasFloorHeight = false;
+        if (_planeManager == null || _arCamera == null) return;
+        var cameraHeight = _arCamera.transform.position.y;
+        var big = float.MaxValue;
+        var small = float.MaxValue;
+        foreach (var plane in _planeManager.trackables)
+        {
+            if (!IsFloorCandidate(plane, cameraHeight)) continue;
+            var y = plane.transform.position.y;
+            if (plane.size.x * plane.size.y >= 0.04f) big = Mathf.Min(big, y);
+            else small = Mathf.Min(small, y);
+        }
+
+        if (big < float.MaxValue) _floorHeight = big;
+        else if (small < float.MaxValue) _floorHeight = small;
+        else return;
+        _hasFloorHeight = true;
+    }
+
+    private bool IsFloorLevel(ARPlane plane)
+    {
+        return _hasFloorHeight && _arCamera != null && IsFloorCandidate(plane, _arCamera.transform.position.y)
+               && Mathf.Abs(plane.transform.position.y - _floorHeight) <= FloorMatch;
+    }
+
+    /// <summary>
+    /// Finds the floor under a screen point: a scanned floor patch, or the floor plane extended a
+    /// little past what was scanned. A table or sofa top in front of the floor is refused rather
+    /// than turning into a play area in mid-air. The pose faces away from the camera so the start
+    /// straight runs across the view.
     /// </summary>
     private bool FindFloor(Vector2 screenPosition, out Pose pose, out ARPlane plane)
     {
         pose = default;
         plane = null;
+        _aimingAtRaised = false;
         if (_raycastManager == null || _arCamera == null) return false;
+        UpdateFloorHeight();
+        if (!_hasFloorHeight) return false;
         if (!_raycastManager.Raycast(screenPosition, ReticleHits, TrackableType.PlaneWithinPolygon | TrackableType.PlaneWithinInfinity))
             return false;
 
-        var cameraHeight = _arCamera.transform.position.y;
+        var cameraPosition = _arCamera.transform.position;
         var best = -1;
-        var bestInside = false;
+        // Hits come nearest first.
         for (var i = 0; i < ReticleHits.Count; i++)
         {
-            var hitPlane = ReticleHits[i].trackable as ARPlane;
-            if (hitPlane == null || hitPlane.alignment != PlaneAlignment.HorizontalUp) continue;
             var hit = ReticleHits[i];
-            // A plane at eye height or above is not a floor we can drive on.
-            if (cameraHeight - hit.pose.position.y < 0.12f) continue;
-            if (Vector3.Distance(hit.pose.position, _arCamera.transform.position) > 6f) continue;
+            var hitPlane = hit.trackable as ARPlane;
+            if (!IsFloorCandidate(hitPlane, cameraPosition.y)) continue;
+            if (Vector3.Distance(hit.pose.position, cameraPosition) > 6f) continue;
             var inside = (hit.hitType & TrackableType.PlaneWithinPolygon) != 0;
-            if (best < 0
-                || (inside && !bestInside)
-                || (inside == bestInside && !inside && hit.pose.position.y < ReticleHits[best].pose.position.y - 0.05f))
+            var onFloor = Mathf.Abs(hit.pose.position.y - _floorHeight) <= FloorMatch;
+            if (!onFloor)
             {
-                best = i;
-                bestInside = inside;
+                // The ray meets a scanned table top before any floor: the player aims at the table.
+                if (inside && best < 0)
+                {
+                    _aimingAtRaised = true;
+                    return false;
+                }
+
+                continue;
             }
 
-            // Hits come nearest first: the first real patch under the ray wins.
-            if (inside) break;
+            if (inside)
+            {
+                best = i;
+                break;
+            }
+
+            // The floor extended: only a couple of metres past the scanned patch, where it is still
+            // likely to be the same floor.
+            var reach = Mathf.Max(hitPlane.size.x, hitPlane.size.y) * 0.5f + 2f;
+            var offset = hit.pose.position - hitPlane.center;
+            if (new Vector2(offset.x, offset.z).magnitude > reach) continue;
+            if (best < 0) best = i;
         }
 
         if (best < 0) return false;
@@ -75,9 +141,11 @@ public sealed partial class ARDemoController
     /// <summary>Runs every frame: moves the ring and footprint, or hides them.</summary>
     private void UpdateReticle()
     {
+        LogARDiagnostics();
         if (!ScanningAR)
         {
             _reticleValid = false;
+            _aimingAtRaised = false;
             if (_reticle != null && _reticle.gameObject.activeSelf) _reticle.gameObject.SetActive(false);
             return;
         }
@@ -201,17 +269,38 @@ public sealed partial class ARDemoController
         }
 
         var planes = _planeManager != null ? _planeManager.trackables.count : 0;
-        if (planes == 0 || (_planeManager != null && !HasFloorPlane()))
+        if (planes == 0 || !_hasFloorHeight)
             return "Point the phone at the floor about a metre away and slowly sweep it left and right.";
+        if (_aimingAtRaised) return "That is a table or sofa top. Aim the ring at the floor.";
         return _reticleValid
             ? "Aim the ring at a free spot. The outline shows the " + (_mode == GameMode.Race ? "track" : _mode == GameMode.Battle ? "ring" : "play area") + " size. Tap PLACE."
             : "Aim lower, at the floor.";
     }
 
-    private bool HasFloorPlane()
+    /// <summary>
+    /// Every few seconds in AR, one log line (adb logcat -s Unity) with what the floor search and the
+    /// obstacle map see, so a test on a real phone can be read back afterwards.
+    /// </summary>
+    private void LogARDiagnostics()
     {
-        foreach (var plane in _planeManager.trackables)
-            if (plane != null && plane.alignment == PlaneAlignment.HorizontalUp) return true;
-        return false;
+        if (_virtualMode || _screen != UiScreen.Game || Time.unscaledTime < _nextDiagnosticsLog) return;
+        _nextDiagnosticsLog = Time.unscaledTime + 3f;
+        var planes = 0;
+        var floorPlanes = 0;
+        if (_planeManager != null)
+        {
+            foreach (var plane in _planeManager.trackables)
+            {
+                planes++;
+                if (IsFloorLevel(plane)) floorPlanes++;
+            }
+        }
+
+        var cameraHeight = _arCamera != null ? _arCamera.transform.position.y : 0f;
+        Debug.Log("[ARDiag] " + (_arena == null ? "scan" : "play " + _mode) + " session " + ARSession.state
+                  + " (" + ARSession.notTrackingReason + ") planes " + planes + " floor planes " + floorPlanes
+                  + " floor " + (_hasFloorHeight ? (cameraHeight - _floorHeight).ToString("0.00") + " m below phone" : "none")
+                  + " ring " + (_reticleValid ? "on" : _aimingAtRaised ? "raised" : "off")
+                  + " | " + (_depthDetector != null ? _depthDetector.Describe() : "no detector"));
     }
 }

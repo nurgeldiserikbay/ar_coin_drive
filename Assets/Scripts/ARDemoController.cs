@@ -687,8 +687,8 @@ public sealed partial class ARDemoController : MonoBehaviour
     }
 
     /// <summary>
-    /// Hides the teal plane tint while playing so the arena stays readable; planes keep
-    /// tracking because vertical planes still feed obstacle detection.
+    /// Hides the plane dots while playing so the arena stays readable; planes keep tracking
+    /// because vertical planes still feed obstacle detection.
     /// </summary>
     private void SetPlaneVisualsHidden(bool hidden)
     {
@@ -696,8 +696,9 @@ public sealed partial class ARDemoController : MonoBehaviour
         foreach (var plane in _planeManager.trackables)
         {
             if (plane == null) continue;
-            // Only floors are shown: wall planes still feed obstacle detection but would clutter the view.
-            var off = hidden || plane.alignment != PlaneAlignment.HorizontalUp;
+            // Only the floor is shown: walls still feed obstacle detection, and a table or sofa top
+            // is not somewhere to drive, so showing it as found floor would mislead.
+            var off = hidden || !IsFloorLevel(plane);
             if (plane.TryGetComponent<MeshRenderer>(out var meshRenderer)) meshRenderer.forceRenderingOff = off;
             if (plane.TryGetComponent<LineRenderer>(out var lineRenderer)) lineRenderer.forceRenderingOff = off;
         }
