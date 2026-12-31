@@ -220,10 +220,14 @@ public sealed class UiKit
     public void PopText(Rect rect, string text, int fontSize, Color color, float age)
     {
         if (!Drawing || string.IsNullOrEmpty(text)) return;
+        // Long messages shrink to fit, and the pop never grows the text past the screen edge.
+        var size = FitSize(text, fontSize, rect.width * 0.9f, true);
+        var textWidth = LabelStyle(size, TextAnchor.MiddleCenter, true).CalcSize(new GUIContent(text)).x;
         var scale = 1f + 0.7f * Mathf.Exp(-age * 9f) * Mathf.Cos(age * 18f);
+        if (textWidth > 1f) scale = Mathf.Min(scale, rect.width * 0.96f / textWidth);
         var previous = GUI.matrix;
         GUI.matrix = previous * Matrix4x4.TRS(rect.center, Quaternion.identity, new Vector3(scale, scale, 1f)) * Matrix4x4.Translate(-rect.center);
-        Text(rect, text, fontSize, TextAnchor.MiddleCenter, color, true, true);
+        DrawLabel(rect, text, size, TextAnchor.MiddleCenter, color, true, true);
         GUI.matrix = previous;
     }
 

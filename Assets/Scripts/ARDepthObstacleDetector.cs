@@ -73,7 +73,7 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
         public float LastTime;
     }
 
-    private const int PointMinSeen = 3;
+    private const int PointMinSeen = 2;
     private readonly Dictionary<ulong, TrackedPoint> _points = new Dictionary<ulong, TrackedPoint>(1024);
     private readonly List<ulong> _stalePoints = new List<ulong>(256);
     private float _nextPointPrune;

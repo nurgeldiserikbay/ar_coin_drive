@@ -1678,7 +1678,7 @@ public sealed partial class ARDemoController
         }
         else if (_hint != null && Time.time < _hintUntil && _state == GameState.Racing)
         {
-            _ui.PopText(new Rect(0f, H * 0.24f, W, U(40f)), _hint, 26, UiKit.AccentColor, 1.4f - (_hintUntil - Time.time));
+            _ui.PopText(new Rect(0f, H * 0.24f, W, U(40f)), _hint, 26, UiKit.AccentColor, Time.time - _hintStart);
             return;
         }
 

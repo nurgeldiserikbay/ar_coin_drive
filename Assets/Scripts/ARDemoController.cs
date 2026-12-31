@@ -91,6 +91,7 @@ public sealed partial class ARDemoController : MonoBehaviour
     private float _messageTime;
     private string _hint;
     private float _hintUntil;
+    private float _hintStart;
     private string _toast;
     private float _toastUntil;
 
@@ -105,6 +106,9 @@ public sealed partial class ARDemoController : MonoBehaviour
         _session = FindAnyObjectByType<ARSession>();
         _raycastManager = FindAnyObjectByType<ARRaycastManager>();
         _planeManager = FindAnyObjectByType<ARPlaneManager>();
+        // The scene still holds an old flat-tint plane prefab; without it ARRigSetup gives each plane the
+        // dot grid and a white edge, which read much better as "found floor".
+        if (_planeManager != null) _planeManager.planePrefab = null;
         _cameraManager = FindAnyObjectByType<ARCameraManager>();
         if (_cameraManager != null) _cameraManager.frameReceived += OnCameraFrameReceived;
         _anchorManager = FindAnyObjectByType<ARAnchorManager>();
@@ -217,7 +221,7 @@ public sealed partial class ARDemoController : MonoBehaviour
         var dt = Time.deltaTime;
         _ui.BeginInput();
         ARRigSetup.EnsurePlaneVisuals(_planeManager);
-        SetPlaneVisualsHidden(_arena != null || _screen != UiScreen.Game);
+        UpdatePlaneVisuals();
 
         UpdateNetwork();
         _leftHeld = _rightHeld = _goHeld = _backHeld = false;
@@ -339,8 +343,13 @@ public sealed partial class ARDemoController : MonoBehaviour
         _messageTime = Time.unscaledTime;
     }
 
+    /// <summary>
+    /// Pops a short message over the race. Repeating the one already showing only keeps it up, so a
+    /// hint sent every frame does not restart its pop and stay stuck at the enlarged size.
+    /// </summary>
     private void ShowHint(string text)
     {
+        if (text != _hint || Time.time >= _hintUntil) _hintStart = Time.time;
         _hint = text;
         _hintUntil = Time.time + 1.4f;
     }
@@ -687,20 +696,26 @@ public sealed partial class ARDemoController : MonoBehaviour
     }
 
     /// <summary>
-    /// Hides the plane dots while playing so the arena stays readable; planes keep tracking
-    /// because vertical planes still feed obstacle detection.
+    /// While scanning, floor patches show their dots and edge. In free drive only the edge stays, as
+    /// the border the car cannot cross; races and battles hide both so the track stays readable.
+    /// Planes keep tracking either way because they bound free drive and walls feed obstacles.
     /// </summary>
-    private void SetPlaneVisualsHidden(bool hidden)
+    private void UpdatePlaneVisuals()
     {
         if (_planeManager == null) return;
+        var inGame = _screen == UiScreen.Game && !_virtualMode;
+        var showFill = inGame && _arena == null;
+        var showEdge = showFill || (inGame && _arena != null && _mode == GameMode.Free
+                                    && _depthDetector != null && _depthDetector.ShowOverlay);
+        if (_arena != null) CollectFloorPlanes();
         foreach (var plane in _planeManager.trackables)
         {
             if (plane == null) continue;
             // Only the floor is shown: walls still feed obstacle detection, and a table or sofa top
             // is not somewhere to drive, so showing it as found floor would mislead.
-            var off = hidden || !IsFloorLevel(plane);
-            if (plane.TryGetComponent<MeshRenderer>(out var meshRenderer)) meshRenderer.forceRenderingOff = off;
-            if (plane.TryGetComponent<LineRenderer>(out var lineRenderer)) lineRenderer.forceRenderingOff = off;
+            var floor = _arena != null ? _floorPlanes.Contains(plane) : IsFloorLevel(plane);
+            if (plane.TryGetComponent<MeshRenderer>(out var meshRenderer)) meshRenderer.forceRenderingOff = !(floor && showFill);
+            if (plane.TryGetComponent<LineRenderer>(out var lineRenderer)) lineRenderer.forceRenderingOff = !(floor && showEdge);
         }
     }
 
@@ -919,6 +934,10 @@ public sealed partial class ARDemoController : MonoBehaviour
             if (_depthDetector != null && _depthDetector.ShowOverlay && travel.sqrMagnitude > 0.0000001f
                 && IsBlockedByDetectedVerticalSurface(new Vector3(position.x, 0f, position.y), new Vector3(travel.x, 0f, travel.y).normalized, halfLength))
                 Accumulate(true, -travel.normalized, 0.01f);
+
+            if (_depthDetector != null && _depthDetector.ShowOverlay
+                && LeavesScannedFloor(position, heading, halfWidth, halfLength, out var floorNormal))
+                Accumulate(true, floorNormal, 0.006f);
         }
 
         normal = push.sqrMagnitude > 0.0000001f ? push.normalized : Vector2.zero;
@@ -953,6 +972,92 @@ public sealed partial class ARDemoController : MonoBehaviour
         }
 
         return false;
+    }
+
+    private readonly List<ARPlane> _floorPlanes = new List<ARPlane>();
+    private int _floorPlanesFrame = -1;
+
+    /// <summary>
+    /// The car may only drive on floor ARCore has actually seen. Walls, beds and sofas end the floor
+    /// patches, so this stops the car at them even where no depth or feature point shows the
+    /// obstacle itself (plain walls, bed covers). A car placed past the scanned floor is not trapped:
+    /// the rule only applies once its centre is on a scanned patch.
+    /// </summary>
+    private bool LeavesScannedFloor(Vector2 position, float heading, float halfWidth, float halfLength, out Vector2 normal)
+    {
+        normal = Vector2.zero;
+        CollectFloorPlanes();
+        if (_floorPlanes.Count == 0 || !OnScannedFloor(position, 0.02f)) return false;
+
+        var forward = CarCollision.Forward(heading);
+        var right = CarCollision.Right(heading);
+        var push = Vector2.zero;
+        var outside = false;
+        for (var i = 0; i < 6; i++)
+        {
+            // Four corners and the middle of both bumpers.
+            var along = i < 4 ? (i < 2 ? halfLength : -halfLength) : (i == 4 ? halfLength : -halfLength);
+            var side = i < 4 ? (i % 2 == 0 ? halfWidth : -halfWidth) : 0f;
+            var point = position + forward * along + right * side;
+            if (OnScannedFloor(point, 0.03f)) continue;
+            outside = true;
+            var away = position - point;
+            push += away.sqrMagnitude > 0.000001f ? away.normalized : -forward;
+        }
+
+        if (!outside) return false;
+        normal = push.sqrMagnitude > 0.000001f ? push.normalized : -forward;
+        return true;
+    }
+
+    /// <summary>Tracked floor patches at the play area's height, gathered once per frame.</summary>
+    private void CollectFloorPlanes()
+    {
+        if (_floorPlanesFrame == Time.frameCount) return;
+        _floorPlanesFrame = Time.frameCount;
+        _floorPlanes.Clear();
+        if (_planeManager == null || _arena == null) return;
+        var floorY = _arena.position.y;
+        foreach (var plane in _planeManager.trackables)
+        {
+            if (plane == null || plane.alignment != PlaneAlignment.HorizontalUp) continue;
+            if (plane.subsumedBy != null || plane.trackingState != TrackingState.Tracking) continue;
+            if (Mathf.Abs(plane.transform.position.y - floorY) > FloorMatch) continue;
+            _floorPlanes.Add(plane);
+        }
+    }
+
+    /// <summary>A play-area point lies on a floor patch, or within <paramref name="margin"/> of one.</summary>
+    private bool OnScannedFloor(Vector2 local, float margin)
+    {
+        var world = _arena.TransformPoint(new Vector3(local.x, 0f, local.y));
+        for (var i = 0; i < _floorPlanes.Count; i++)
+        {
+            var plane = _floorPlanes[i];
+            var planeLocal = plane.transform.InverseTransformPoint(world);
+            var point = new Vector2(planeLocal.x, planeLocal.z);
+            if (IsPointInsidePlaneBoundary(plane, point) || DistanceToPlaneBoundary(plane, point) <= margin) return true;
+        }
+
+        return false;
+    }
+
+    private static float DistanceToPlaneBoundary(ARPlane plane, Vector2 point)
+    {
+        var boundary = plane.boundary;
+        if (!boundary.IsCreated || boundary.Length < 2) return float.MaxValue;
+        var best = float.MaxValue;
+        var previous = boundary.Length - 1;
+        for (var current = 0; current < boundary.Length; current++)
+        {
+            var a = boundary[previous];
+            var edge = boundary[current] - a;
+            var t = edge.sqrMagnitude > 0.0000001f ? Mathf.Clamp01(Vector2.Dot(point - a, edge) / edge.sqrMagnitude) : 0f;
+            best = Mathf.Min(best, (a + edge * t - point).sqrMagnitude);
+            previous = current;
+        }
+
+        return Mathf.Sqrt(best);
     }
 
     private static bool IsPointInsidePlaneBoundary(ARPlane plane, Vector2 point)
