@@ -456,7 +456,6 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
         var cameraLocal = _arena.InverseTransformPoint(_camera.transform.position);
         var now = Time.unscaledTime;
         _touched.Clear();
-        Array.Clear(_floorHistogram, 0, FloorBins);
         var any = false;
         foreach (var cloud in _pointClouds.trackables)
         {
@@ -487,7 +486,6 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
                     seen = PointMinSeen; // no ids on this platform: nothing to track
                 }
 
-                AddFloorSample(point.y);
                 any = true;
                 if (seen < PointMinSeen) continue;
                 var height = point.y - _floorOffset;
@@ -499,7 +497,10 @@ public sealed class ARDepthObstacleDetector : MonoBehaviour
         }
 
         if (now >= _nextPointPrune) PrunePoints(now);
-        UpdateFloorOffset(40);
+        // No floor offset from feature points: ARCore fits the floor plane to these same points far
+        // better, and our estimate wandered by several cm (reflections, rugs), wiping the map each time.
+        _floorOffset = 0f;
+        _offsetAtClear = 0f;
 
         // An obstacle needs two steady points within one cell of each other; it then blocks that cell
         // and the four around it, since points are sparse.
